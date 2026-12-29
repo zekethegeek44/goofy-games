@@ -1,5 +1,5 @@
 {
- "n": 11,
+ "n": 15,
  "games": [
   {
    "id": "pigeon-run",
@@ -78,8 +78,8 @@
    473
   ],
   "games/noodle-slam/index.html": [
-   "fb2933430a96a70a61bf65ef34449ade0e029690737403749efe7ff275467b07",
-   82848
+   "d104e344f22d6b916cd1d7f48f21a96d8e7b355dbe321db6b34291095da8f210",
+   84822
   ],
   "games/pigeon-run/icon.svg": [
    "311950e9b28e00312c6b1d84be942c22088499d8ddf8f77eeb299271fb4e31d7",
