@@ -33,7 +33,7 @@
   const paint = new WeakSet(); let gl, scene, cam, list = [], count = 0, suns = [], todo = [];
   const cheap = m => { if (!m || paint.has(m)) return; paint.add(m); if (m.isMeshPhysicalMaterial) { if (m.clearcoat) m.clearcoat = 0; if (m.sheen) m.sheen = 0; if (m.iridescence) m.iridescence = 0; if (m.transmission) { m.transmission = 0; m.transparent = true; m.opacity = Math.min(m.opacity, .45); } } };
   function scan() {
-    list = []; suns = []; todo = []; for (const root of scene.children) { if (root.isLight) { if (root.castShadow || root.userData.sun) { root.userData.sun = 1; suns.push(root); } continue; } const ms = []; root.traverse(o => { if (!o.isMesh) return; [].concat(o.material).forEach(cheap); if (!o.isSkinnedMesh && (o.isInstancedMesh || run)) { const keep = o.isInstancedMesh ? .5 : root.children.length > 4 ? .65 : .4; if (count === 1 || slim.has(o.geometry)) o.geometry = simplify(o.geometry, keep); else todo.push([o, keep]); } ms.push(o); }); if (run && ms.length && !ms.some(o => o.isInstancedMesh)) list.push([root, ms, ms.map(o => o.layers.mask), ms.map(o => o.castShadow), 0]); }
+    list = []; suns = []; todo = []; for (const root of scene.children) { if (root.isLight) { if (root.castShadow || root.userData.sun) { root.userData.sun = 1; suns.push(root); } continue; } const ms = []; root.traverse(o => { if (!o.isMesh) return; [].concat(o.material).forEach(cheap); if (!o.isSkinnedMesh && (o.isInstancedMesh || run)) { const keep = o.isInstancedMesh ? .5 : root.children.length > 4 ? .65 : .4; if (count === 1 || slim.has(o.geometry)) o.geometry = simplify(o.geometry, keep); else todo.push([o, keep]); } if (run) o.userData.was ??= [o.layers.mask, o.castShadow]; ms.push(o); }); if (run && ms.length && !ms.some(o => o.isInstancedMesh)) list.push([root, ms, -1]); }
   }
   function shadows() { for (const l of suns) { const size = level > 1 ? 512 : 1024; l.castShadow = level < 3; if (l.shadow.mapSize.x > size) { l.shadow.mapSize.set(size, size); l.shadow.map?.dispose(); l.shadow.map = null; } } }
   THREE.Scene.prototype.onBeforeRender = function (r, s, c) {
@@ -41,7 +41,7 @@
     if (count++ % 90 === 0) { scan(); if (count === 1) { if (r.shadowMap.type === THREE.PCFSoftShadowMap) r.shadowMap.type = THREE.PCFShadowMap; shadows(); } }
     for (let k = 0; todo.length && k < 1;) { const [o, keep] = todo.pop(); if (!slim.has(o.geometry)) k++; o.geometry = simplify(o.geometry, keep); }   // during a run: one new shape at a time, so nothing stutters
     if (count === 3) setTimeout(() => { try { gl.compile(scene, cam); scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.map) gl.initTexture(m.map); }); } catch {} }, 0);   // get every paint ready now, not in the middle of a run
-    if (run) for (const e of list) { const z = e[0].position.z, far = z < -52 ? 1 : z > c.position.z + 9 ? 2 : 0; if (far === e[4]) continue; e[4] = far; e[1].forEach((o, i) => { o.castShadow = far ? false : e[3][i]; o.layers.mask = far === 2 ? 0 : e[2][i]; }); }   // no shadows far away, nothing behind you
+    if (run) for (const e of list) { const z = e[0].position.z, far = z < -52 ? 1 : z > c.position.z + 9 ? 2 : 0; if (far === e[2]) continue; e[2] = far; for (const o of e[1]) { const [mask, cast] = o.userData.was; o.castShadow = far ? false : cast; o.layers.mask = far === 2 ? 0 : mask; } }   // no shadows far away, nothing behind you
   };
 
   // still slow? go down one step, and remember it for next time

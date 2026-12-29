@@ -1,5 +1,5 @@
 {
- "n": 15,
+ "n": 16,
  "games": [
   {
    "id": "pigeon-run",
@@ -34,8 +34,8 @@
  ],
  "files": {
   "boost.js": [
-   "8228ada4e07d85ed1013de07ccdb99c97d7ff942768dedbd60d4f82696b3392d",
-   8430
+   "6f6e8fd34b3db6cf8bd41a4225eb5f7dc110b7dd00298ff59ad36dc9e98a6092",
+   8463
   ],
   "controls.js": [
    "43538172069abc6ba84ca2a13ec484e981d1c03cfbc93a6567ffb4a00441b839",
