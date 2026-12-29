@@ -1,0 +1,1321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Barrel Gramps</title>
+<meta name="description" content="Jump a grandpa stuck in a barrel over kids, gnomes and potholes, on the beat">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 16px 20px auto 20px; display: flex; justify-content: space-between; font-size: 20px; pointer-events: none; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
+  .screen.show { display: grid; }
+  .screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 88%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); }
+  .screen button, .screen [data-click] { pointer-events: auto; }
+  .screen h1 { margin: 0 0 16px; font-size: 64px; letter-spacing: 4px; color: var(--accent); }
+  .screen p { margin: 8px 0; font-size: 18px; }
+  .key { color: var(--accent); }
+  .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
+  #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 18px; text-align: left; }
+  #hud { align-items: baseline; font-weight: bold; }
+  #hud .dim { color: var(--foreground); }
+  #track { position: fixed; top: 22px; left: 50%; width: min(38vw, 520px); transform: translateX(-50%); height: 14px; border-radius: 7px; overflow: hidden; background: color-mix(in srgb, var(--background) 75%, transparent); border: 2px solid var(--foreground); }
+  #bar { height: 100%; width: 0; background: var(--accent); }
+  #sub { position: fixed; top: 46px; left: 0; right: 0; text-align: center; font-size: 16px; }
+  #hint { position: fixed; top: 20%; left: 0; right: 0; text-align: center; font-size: 34px; font-weight: bold; text-shadow: 0 0 12px var(--background), 0 0 4px var(--background); pointer-events: none; }
+  #speed { position: fixed; top: 32%; left: 0; right: 0; text-align: center; font-size: 56px; font-weight: bold; color: var(--accent); opacity: 0; pointer-events: none; text-shadow: 0 0 10px var(--background), 0 0 3px var(--background); }
+  #speed.pop { animation: pop 1.1s ease-out; }
+  @keyframes pop { 0% { opacity: 0; transform: scale(0.5); } 20%, 60% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.15); } }
+  #power { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%); width: min(70vw, 420px); padding: 10px 18px 14px; border-radius: 12px; display: none; font-size: 22px; font-weight: bold; background: color-mix(in srgb, var(--background) 88%, transparent); border: 2px solid var(--power); pointer-events: none; }
+  #power.on { display: block; } #power > div:first-child { display: flex; justify-content: space-between; margin-bottom: 8px; }
+  #power-track { height: 12px; border-radius: 6px; overflow: hidden; background: var(--muted); } #power-bar { height: 100%; background: var(--power); }
+  #power.low { animation: low 0.35s infinite alternate; } @keyframes low { to { background: var(--power); } }
+  #tint { position: fixed; inset: 0; pointer-events: none; transition: box-shadow 0.3s; }
+  [data-power=glasses] #tint { box-shadow: inset 0 0 110px 20px var(--background); }
+  [data-power=nap] #tint { box-shadow: inset 0 0 150px var(--magenta); } [data-power=iron] #tint { box-shadow: inset 0 0 110px var(--yellow); } [data-power=cape] #tint { box-shadow: inset 0 0 90px var(--cyan); }
+  #title { place-items: start center; } #title > div { margin-top: 9vh; padding: 20px 36px; }
+  #levels { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 18px 0; }
+  #levels button { font: inherit; font-size: 16px; padding: 12px 18px; border-radius: 10px; cursor: pointer; color: var(--foreground); background: var(--background); border: 2px solid var(--muted); }
+  #levels button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--background)); }
+  #levels b, #levels span { display: block; } #levels span { font-size: 13px; margin-top: 4px; }
+  #over { background: transparent; place-items: start center; } #over > div { margin-top: 12vh; }
+  body:not([data-in]) .screen { display: none; } body:not([data-in])::after { content: "LOADING..."; position: fixed; inset: 0; display: grid; place-items: center; font: 900 40px system-ui, sans-serif; color: #fff; background: #5b2a9a; }
+</style>
+<!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
+     three.min.js beside the games, since a page opened from a file can load a
+     script next to it but not a module. -->
+<script src="../../three.min.js"></script>
+</head>
+<body>
+<div id="hud"><span id="score">0</span><span class="dim">BEST <span id="best">—</span></span></div>
+
+<div id="track"><div id="bar"></div></div>
+<div id="sub"><span id="level"></span> · Dentures <span id="teeth">0/3</span></div>
+<div id="hint"></div>
+<div id="speed"></div>
+<div id="tint"></div>
+<div id="power"><div><span id="power-name"></span><span id="power-left"></span></div><div id="power-track"><div id="power-bar"></div></div></div>
+
+<div id="title" class="screen show"><div>
+  <h1>BARREL GRAMPS</h1>
+  <p>Grandpa is stuck in a barrel. Get him to the barrel maker in one piece.</p>
+  <p>Every run is a new course, and it speeds up 10% every 20% of the way.<br>Grab the glowing hoops for superpowers. They don't last long.</p>
+  <div id="levels"></div>
+  <p><span class="key">Space</span> to start and jump · hold <span class="key">↓</span> to tuck · <span class="key">←</span> <span class="key">→</span> to pick a level</p>
+  <p class="dim">? for all controls</p>
+</div></div>
+
+<div id="paused" class="screen"><div>
+  <h1>PAUSED</h1>
+  <p>Press <span class="key">Esc</span> to resume</p>
+  <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
+</div></div>
+
+<div id="over" class="screen"><div>
+  <h1 id="over-title">GAME OVER</h1>
+  <p id="over-detail"></p>
+  <p id="over-best" class="key"></p>
+  <p>Press <span class="key">Space</span> for a new course · <span class="key">R</span> for the same one</p>
+  <p><span class="key">←</span> <span class="key">→</span> level: <span id="over-level"></span></p>
+</div></div>
+
+<div id="help" class="screen"><div>
+  <h1>CONTROLS</h1>
+  <table>
+    <tr><td class="key">Space / ↑ / W / click</td><td>Jump, hold to keep jumping</td></tr>
+    <tr><td class="key">Space at a balloon</td><td>Jump again in mid-air</td></tr>
+    <tr><td class="key">Hold Space with the blower</td><td>Rise; let go to sink</td></tr>
+    <tr><td class="key">R</td><td>Same course again, after a round</td></tr>
+    <tr><td class="key">↓ / S</td><td>Tuck in, or drop fast in the air</td></tr>
+    <tr><td class="key">← → / A D</td><td>Pick a level</td></tr>
+    <tr><td class="key">Space</td><td>Start, play again</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause, resume, back to all games</td></tr>
+    <tr><td class="key">M</td><td>Sound on or off</td></tr>
+    <tr><td class="key">?</td><td>This help</td></tr>
+  </table>
+  <p class="dim">Press any key to close</p>
+</div></div>
+
+<script>window.CONTROLS = {"tap": "Space", "buttons": [{"t": "JUMP", "k": "Space", "p": "A", "d": "Jump, hold to keep jumping", "c": "#ff8a1fd0"}, {"t": "TUCK", "k": "ArrowDown", "p": "B", "d": "Tuck in, or drop fast in the air", "c": "#2f8fe0d0"}], "over": [{"t": "SAME COURSE", "k": "r"}, {"t": "NEXT LEVEL", "k": "ArrowRight"}]}</script>
+<script src="../../controls.js"></script>
+<script type="module">
+
+// =============================================================================
+// SETTINGS — change these.
+// NAME namespaces saved data. PALETTE is the desktop's theme, which Game Vibes hands the game
+// as it opens; the colours written here only stand in without one, so leave them and take
+// every colour in the game from PALETTE.
+// =============================================================================
+const NAME = 'barrel-gramps';
+const PALETTE = themed({
+  mode: 'dark',
+  background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
+  red: '#f7768e', green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#ad8ee6', cyan: '#449dab', orange: '#eb927b',
+});
+const BEST_IS = 'higher';                 // 'lower' for times and move counts: then only a won round can set it
+const formatScore = value => `${Math.floor(value)}%`;
+const KEY_REPEAT = false;                 // true: a held move key repeats, for cursors on boards and cards
+
+// =============================================================================
+// THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
+// the lights and the fog. The game may use: renderer, scene, camera, sun, fitCamera, saved,
+// FIXED_SEED, random, isHeld, wasPressed, pointer, wasClicked, pick, pickPlane, sound, noise,
+// score, best, state, shake, $. Names starting with _ are the frame's alone.
+// =============================================================================
+
+// omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
+// `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
+function launchParam(name) {
+  return new URLSearchParams(location.hash.slice(1)).get(name);
+}
+
+function themed(fallback) {
+  let current = {};
+  try { current = JSON.parse(launchParam('palette') ?? '{}'); } catch {}
+  const palette = { ...fallback };
+  for (const key of Object.keys(fallback)) {
+    const value = current[key];
+    if (key === 'mode' ? value === 'light' || value === 'dark' : /^#[0-9a-f]{6}$/i.test(value ?? '')) palette[key] = value;
+  }
+  return palette;
+}
+
+for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
+
+// Saved data. Storage can fail or hold junk; the game must still run.
+const saved = {
+  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
+  remove(key) { try { localStorage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {} },
+};
+
+// Seeded randomness, so #seed=1 plays the same round on every run.
+const FIXED_SEED = launchParam('seed') !== null;
+let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
+function random() {
+  _seed = (_seed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), _seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// Without WebGL nothing can draw, so say so in the window rather than show a title screen that never starts.
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
+  document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
+  document.querySelector('.screen .dim').textContent = error.message;
+  addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'Escape' || event.key.toLowerCase() === 'q') history.back();
+  });
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.background);
+scene.fog = new THREE.Fog(PALETTE.background, 30, 70);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+
+// Lit this way, a MeshStandardMaterial shows close to its PALETTE colour in dark and light themes alike.
+const _light = PALETTE.mode === 'light';
+scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, _light ? 0.7 : 0.9));
+const sun = new THREE.DirectionalLight('#ffffff', _light ? 1.2 : 1.5);
+sun.position.set(6, 15, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 50 });
+scene.add(sun);
+
+// Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
+// off until all four corners of the area are inside the window with a margin. Call it from resized().
+function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9 } = {}) {
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3(target[0] + x * width / 2, target[1], target[2] + z * depth / 2));
+  const place = distance => {
+    camera.position.set(target[0], target[1] + distance * Math.sin(tilt), target[2] + distance * Math.cos(tilt));
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+  };
+  const fits = () => corners.every(corner => {
+    if (corner.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return false;   // behind the camera
+    const p = corner.clone().project(camera);
+    return Math.abs(p.x) <= margin && Math.abs(p.y) <= margin;
+  });
+  let near = 0.5, far = 1000;
+  for (let i = 0; i < 40; i++) {
+    const distance = (near + far) / 2;
+    place(distance);
+    if (fits()) far = distance; else near = distance;
+  }
+  place(far);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (typeof resized === 'function') resized();
+});
+
+// Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
+// frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
+const ACTIONS = {
+  left: ['ArrowLeft', 'a'], right: ['ArrowRight', 'd'], up: ['ArrowUp', 'w'], down: ['ArrowDown', 's'],
+  jump: ['Space', 'ArrowUp', 'w'], action: ['Space', 'Enter'], pause: ['Escape', 'p'], leave: ['q'], mute: ['m'], help: ['/', '?'],
+};
+const keyBinding = event => {
+  const key = event.key.toLowerCase();
+  return /^[a-z/?]$/.test(key) ? key : event.code;
+};
+const _held = new Map(), _pressed = new Set(), _stepPressed = new Set();
+let _inStep = false;
+const isHeld = action => [..._held.values()].some(key => ACTIONS[action].includes(key));
+const wasPressed = action => ACTIONS[action].some(key => (_inStep ? _stepPressed : _pressed).has(key));
+addEventListener('keydown', event => {
+  const key = (event.repeat && _held.get(event.code)) || keyBinding(event);
+  if (Object.values(ACTIONS).flat().includes(key)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(key));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(key); _stepPressed.add(key); }
+  _held.set(event.code, key);
+  _unlockSound();
+});
+addEventListener('keyup', event => _held.delete(event.code));
+addEventListener('blur', () => _held.clear());
+
+// The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
+// like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
+const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
+const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
+renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
+document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
+function pick(objects) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.intersectObjects(objects, true)[0] ?? null;
+}
+function pickPlane(y = 0) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+}
+
+// Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
+let _audio = null, _muted = saved.get('muted', false);
+function _unlockSound() {
+  try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
+}
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, osc = _audio.createOscillator(), gain = _audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + seconds);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  osc.connect(gain).connect(_audio.destination);
+  osc.start(t);
+  osc.stop(t + seconds);
+}
+// Noise for knocks, thuds, explosions and mechanical clicks: lower `tone` sounds duller.
+function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, buffer = _audio.createBuffer(1, Math.ceil(_audio.sampleRate * seconds), _audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = _audio.createBufferSource(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  source.buffer = buffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = tone;
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  source.connect(filter).connect(gain).connect(_audio.destination);
+  source.start(t);
+}
+
+const $ = id => document.getElementById(id);
+let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
+let _helpFrom = 'title';
+
+// =============================================================================
+// THE GAME — replace this whole section with your game, keeping its shape:
+//   build()            once, at load: meshes, materials, lights, anything reused
+//   reset()            before every round: put everything back to the start
+//   update(dt)         every fixed step while playing: input, movement, rules
+//   draw(dt, alpha)    optional, every frame in every state: animation and effects that change no rules
+//   resized()          optional, at load and when the window changes: fit the camera
+//   screenInput(key)  optional, keys on the title and end screens; return true to keep a key from starting
+//   score              what the HUD shows; set it as the game goes
+//   random()           use instead of Math.random(), so #seed=1 plays the same round every time
+//   endRound(won, { title, detail })   call when the round is lost (false) or won (true)
+// =============================================================================
+// SIM BEGIN — the rules and the course maker, free of three.js so they can be checked on their own.
+// Everything is laid out in half beats ("slots"): press on an obstacle's slot and you clear it.
+//   k kid  K two kids  W three kids  t trike  g gnome  h hydrant  o hole  l laundry line (tuck)  s skateboard kid
+//   c car  b bus  j trampoline  v tall van  r crate step  a balloons  O long pit  G gate  m magnet rail  f flight  d dentures
+//   p superpower  q pigeon (only there for someone flying with the cape)
+const JUMP = 17.3, GRAVITY = 57.7, APEX = 0.3, CEILING = 6.2, TALL = 1.75, LENGTH = 420;
+const LEVELS = [
+  { name: 'Maple Street', bpm: 116, speed: 9, hard: 0 },
+  { name: 'Fairground Dash', bpm: 126, speed: 9.8, hard: 0.25 },
+  { name: 'Harbour Havoc', bpm: 136, speed: 10.6, hard: 0.5 },
+];
+// Every fifth of the way everything, music included, runs 10% faster than the fifth before.
+const stage = (x, course) => Math.min(4, Math.max(0, Math.floor(x / course.finish * 5)));
+const pace = (x, course) => 1.1 ** stage(x, course);
+const SHAPES = {   // width, bottom, top and what touching it does
+  k: [0.6, 0, 1.15, 'bonk'], K: [1.5, 0, 1.15, 'bonk'], W: [2.3, 0, 1.15, 'bonk'], t: [1.1, 0, 1.2, 'bonk'], s: [0.8, 0, 1.3, 'bonk'],
+  g: [0.5, 0, 0.8, 'bonk'], h: [0.6, 0, 0.95, 'bonk'], l: [1.5, 1.15, 3.9, 'bonk'], o: [2.4, 0, 0, 'hole'], d: [1, 2.7, 3.9, 'teeth'], p: [1.2, 2.2, 4, 'power'],
+};
+// Superpowers: how long each lasts on the clock. A power ends at a set place on the course, so the road there is kept clear.
+const POWERS = {
+  glasses: { name: 'Good Glasses', seconds: 7, hint: 'Good Glasses! Jump on the rings' },
+  cape: { name: 'Towel Cape', seconds: 6, hint: 'Towel Cape! Hold JUMP to fly' },
+  nap: { name: 'Nap Time', seconds: 5, hint: 'Nap Time! Everything slows down', slow: 0.6 },
+  iron: { name: 'Iron Barrel', seconds: 5, hint: 'Iron Barrel! Nothing can stop you' },
+};
+const tempo = (b, course) => pace(b.x, course) * (POWERS[b.power]?.slow ?? 1);
+function seeded(seed) {
+  return () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = Math.imul(seed ^ (seed >>> 15), seed | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+const CELL = 16;
+function layCourse(level, seed) {
+  const rnd = seeded(seed), { speed } = level, beat = 30 / level.bpm, unit = speed * beat;
+  const items = [], plan = [], hints = [[0, 'JUMP over things!'], [5, '']];
+  const any = list => list[Math.floor(rnd() * list.length)];
+  const add = (type, x, w, y0, y1, kind, more) => { items.push({ type, x, w, y0, y1, kind, done: false, ...more }); };
+  const put = (type, slot, more = {}) => {      // an obstacle you clear by pressing on its slot
+    const [w, y0, y1, kind] = SHAPES[type], base = more.base ?? 0;
+    add(type, slot * unit + speed * APEX, w, y0 + base, y1 + base, kind, more);
+    plan.push([slot, type === 'l' ? 'tuck' : 'jump']);
+  };
+  const say = (slot, text) => hints.push([slot - 5, text], [slot + 3, '']);
+
+  // Each piece writes itself at slot s for difficulty d (0..1.2) and returns how many slots it used.
+  const small = {
+    single: (s, d) => (put(any(['k', 'k', 'g', 'h', 't']), s), 3),
+    pair: s => (put('K', s), 3),
+    hole: s => (put('o', s), 3),
+    laundry: s => (put('l', s), 3),
+    car: (s) => { add('c', s * unit + speed * APEX + 1.6, 4.2, 0, 1.35, 'solid'); plan.push([s, 'jump']); return 5; },
+    bus: (s, d) => { add('b', s * unit + speed * APEX + 6.5, 14, 0, 1.9, 'solid'); plan.push([s, 'jump']); if (d > 0.15) put(d > 0.7 ? 'K' : 'k', s + 4, { base: 1.9 }); return 10; },
+    van: s => { add('j', s * unit, 1.4, 0, 0.3, 'spring'); add('v', s * unit + speed * 0.25 + 3.5, 7, 0, 3, 'solid'); return 8; },
+  };
+  const tough = {
+    trio: s => (put('W', s), 4),
+    zigzag: (s, d) => { put('k', s); put('l', s + 3); put(d > 0.8 ? 'K' : 'h', s + 6); if (d > 0.7) { put('l', s + 9); return 12; } return 9; },
+    drum: (s, d) => { const n = d > 0.8 ? 4 : 3; for (let i = 0; i < n; i++) put(any(['k', 'o', 'g', 'K']), s + i * 3); return n * 3; },
+  };
+  const big = {
+    stairs: (s, d) => {
+      const n = d > 0.6 ? 4 : 3;
+      for (let i = 0; i < n; i++) { add('r', (s + i * 3 + 1.5) * unit + speed * 0.24, 3 * unit, 0, 1.1 * (i + 1), 'solid'); plan.push([s + i * 3, 'jump']); }
+      say(s, 'Up the crates!'); return n * 3 + 4;
+    },
+    skaters: (s, d) => { const n = d > 0.6 ? 3 : d > 0.3 ? 2 : 1; for (let i = 0; i < n; i++) put('s', s + i * 4, { rush: 0.35 }); say(s, 'Skateboards!'); return n * 4; },
+    balloons: (s, d) => {
+      const n = d > 0.75 ? 3 : d > 0.35 ? 2 : 1, rise = t => JUMP * t - GRAVITY / 2 * t * t;
+      let at = s, y = 0;
+      plan.push([s, 'jump']);
+      for (let i = 0; i < n; i++) {
+        const gap = y + rise(3 * beat) > 0.6 ? 3 : 2;
+        at += gap; y += rise(gap * beat);
+        add('a', at * unit, 1.7, y - 0.6, y + 2.3, 'balloon', { mid: y + 1 }); plan.push([at, 'jump']);
+      }
+      const from = s * unit + speed * 0.15, to = at * unit + speed * 0.48;
+      add('O', (from + to) / 2, to - from, 0, 0, 'hole');
+      say(s, 'Press again at the balloons'); return at - s + 4;
+    },
+    magnet: (s, d) => {
+      const n = 3 + Math.round(d * 3), gap = d > 0.6 ? 3 : 4, end = s + 4 + n * gap;
+      add('m', (s + end) / 2 * unit, (end - s) * unit, 0, 0, 'magnet');
+      for (let i = 0; i < n; i++) put(any(d > 0.4 ? ['k', 'K', 'h'] : ['k', 'h']), s + 4 + i * gap, { up: true });
+      say(s, 'Magnet! Run on the ceiling'); return end - s + 3;
+    },
+    flight: (s, d) => {
+      const n = 3 + Math.round(d * 3), gap = d > 0.7 ? 5 : 6, end = s + 5 + n * gap, open = 3.5 - d * 0.6;
+      add('f', (s + end) / 2 * unit, (end - s) * unit, 0, 0, 'fly');
+      let mid = 3;
+      for (let i = 0; i < n; i++) {
+        const next = 1.9 + rnd() * 2.4; mid += Math.max(-2, Math.min(2, next - mid));
+        const x = (s + 6 + i * gap) * unit;
+        add('G', x, 1, -1, mid - open / 2, 'bonk', { mid }); add('G', x, 1, mid + open / 2, 12, 'bonk', { mid, top: true });
+      }
+      say(s, 'Leaf blower! Hold JUMP to rise'); return end - s + 3;
+    },
+  };
+  // A superpower, then a stretch that plays fair with it or without it
+  const power = (s, d, name) => {
+    const { seconds, slow = 1 } = POWERS[name], from = s * unit + speed * APEX;
+    const until = from + seconds * slow * 1.1 ** Math.min(4, Math.floor(s / LENGTH * 5)) * speed, end = Math.ceil(until / unit);
+    put('p', s, { power: name, until });
+    hints.push([s - 5, 'Grab the superpower!'], [s + 1, POWERS[name].hint], [s + 9, '']);
+    const table = { ...small, ...tough }, names = ['single', 'pair', 'hole', 'laundry', ...(name === 'nap' ? ['drum', 'zigzag', 'trio'] : name === 'cape' ? ['car'] : [])];
+    let t = s + 4;
+    while (t + 3 < end) t += table[any(names)](t, d) + (d < 0.6 ? 1 : 0);
+    if (name === 'cape') for (let q = s + 9; q < end - 2; q += 5) { const mid = rnd() < 0.5 ? 4.7 : 7.3; add('q', q * unit, 1, mid - 0.45, mid + 0.45, 'bonk', { sky: true, mid }); }
+    return Math.max(t, end + (name === 'cape' ? 5 : 3)) - s;
+  };
+  // One of the big pieces in every fifth (two on the harder levels), and a set of dentures in three of them
+  const shuffled = list => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const first = any(['stairs', 'skaters']);
+  const queue = [first, ...shuffled(Object.keys(big).filter(n => n !== first)), ...shuffled(Object.keys(big))];
+  const bigAt = level.hard ? [0.07, 0.17, 0.27, 0.37, 0.47, 0.57, 0.66, 0.75, 0.84] : [0.1, 0.26, 0.42, 0.6, 0.78];
+  const teethAt = [0.22, 0.5, 0.8], powerAt = [0.12, 0.32, 0.52, 0.7], powers = shuffled(Object.keys(POWERS));
+  let s = 6, last = '';
+  while (s < LENGTH - 6) {
+    const p = s / LENGTH, d = level.hard + p * 0.65;
+    if (teethAt.length && p >= teethAt[0]) { teethAt.shift(); put('d', s); s += 4; continue; }
+    if (powerAt.length && p >= powerAt[0]) { powerAt.shift(); s += power(s, d, powers.shift()); continue; }
+    if (bigAt.length && p >= bigAt[0] && s < LENGTH - 45) { bigAt.shift(); s += 2; s += big[queue.shift()](s, d); s += d > 0.6 ? 0 : 1; continue; }
+    const table = rnd() < d * 0.55 ? tough : small;
+    let name = any(Object.keys(table));
+    if (name === last) name = any(Object.keys(table));
+    if (p < 0.06) name = 'single';
+    last = name;
+    s += (table[name] ?? small[name])(s, d);
+    s += d < 0.3 ? 1 + Math.floor(rnd() * 2) : d < 0.75 ? Math.floor(rnd() * 2) : rnd() < 0.25 ? 1 : 0;
+  }
+  items.sort((a, b) => a.x - b.x);
+  plan.sort((a, b) => a[0] - b[0]);
+  const finish = (Math.max(s, LENGTH) + 4) * unit, cells = [];    // cells: which items are near each stretch of road
+  for (let c = 0; c * CELL < finish + 20; c++) cells.push(items.filter(it => it.x + it.w / 2 > c * CELL - 4 && it.x - it.w / 2 < (c + 1) * CELL + 4));
+  return { items, plan, hints, unit, speed, seed, finish, cells };
+}
+
+const newBody = () => ({ x: 0, y: 0, vy: 0, ground: true, tuck: false, dive: false, coyote: 0, buffer: 0, fell: false, up: false, fly: false, power: null, until: 0 });
+// Where his feet are in the world. On the ceiling y counts downward from the rail.
+const feet = b => b.up ? CEILING - b.y - TALL : b.y;
+const flipped = b => { b.y = CEILING - b.y - TALL; b.vy = -b.vy; b.ground = b.dive = false; b.coyote = 0; };
+
+// One step. input: { press, hold, tuck, dive }. Returns what happened: jumped, landed, sprung, popped, teeth, passed, hit...
+function stepBody(b, course, input, dt) {
+  const out = {};
+  b.x += course.speed * dt;
+  const near = course.cells[Math.floor(b.x / CELL)] ?? [];
+  if (b.power && b.x >= b.until) { out.expired = b.power; b.power = null; }
+  const cape = b.power === 'cape', iron = b.power === 'iron', skipped = it => !!it.up !== b.up || (it.sky && !cape);
+  const inside = kind => near.some(it => it.kind === kind && Math.abs(it.x - b.x) < it.w / 2);
+  const up = inside('magnet') && !b.fell, fly = (cape || inside('fly')) && !b.fell;
+  if (up !== b.up) { flipped(b); b.up = up; out.flipped = true; }
+  if (fly !== b.fly) { b.fly = fly; b.ground = b.dive = false; b.coyote = 0; if (cape) b.vy = 7.5; out.flying = true; }
+  const gap = it => Math.abs(it.x - b.x) * (1 + (it.rush ?? 0));
+
+  b.buffer = input.press ? 0.11 : Math.max(0, b.buffer - dt);
+  b.coyote = b.ground ? 0.07 : Math.max(0, b.coyote - dt);
+  if (fly) {
+    b.vy = Math.max(-7.5, Math.min(7.5, b.vy + (input.hold ? 42 : -36) * dt));
+    b.y += b.vy * dt;
+    const roof = cape ? 7.4 : 5.4;
+    if (b.y < 0 || b.y > roof) { b.y = Math.max(0, Math.min(roof, b.y)); b.vy = 0; }
+    b.tuck = false;
+  } else {
+    const balloon = b.buffer > 0 && !b.ground && near.find(it => it.kind === 'balloon' && !it.done && gap(it) < it.w / 2 + 0.3 && b.y > it.y0 - 0.5 && b.y < it.y1);
+    if (balloon) { balloon.done = true; b.vy = JUMP; b.dive = false; b.buffer = b.coyote = 0; out.popped = balloon; }
+    else if ((b.buffer > 0 || (input.hold && b.ground)) && b.coyote > 0 && !b.fell) {
+      b.vy = JUMP; b.ground = b.dive = false; b.buffer = b.coyote = 0; out.jumped = true;
+    }
+    if (input.dive && !b.ground) b.dive = true;
+    let floor = b.fell ? -99 : 0, roofed = false;
+    for (const it of near) {
+      if (skipped(it)) continue;
+      const dx = gap(it);
+      if (it.kind === 'hole' && !iron && dx < it.w / 2 - 0.25 && b.y < 0.05) floor = -99;
+      if (it.kind === 'solid' && dx < it.w / 2 + 0.3 && b.y >= it.y1 - 0.4) floor = Math.max(floor, it.y1);
+      if (it.kind === 'bonk' && it.y0 > b.y + 0.9 && dx < it.w / 2 + 0.5) roofed = true;
+    }
+    if (b.ground && floor < b.y - 0.01) { b.ground = false; b.vy = 0; }
+    if (!b.ground) {
+      b.vy = Math.max(-28, b.vy - GRAVITY * (b.dive ? 2.2 : 1) * dt);
+      b.y += b.vy * dt;
+      if (b.vy <= 0 && b.y <= floor) { b.y = floor; b.vy = 0; b.ground = true; b.dive = false; out.landed = true; }
+      if (b.y < -0.05) b.fell = true;
+    }
+    b.tuck = b.dive || (b.ground && (input.tuck || (b.tuck && roofed)));
+  }
+
+  const top = b.y + (b.fly ? 1.4 : b.tuck ? 0.95 : TALL);
+  for (const it of near) {
+    if (skipped(it)) continue;
+    const dx = gap(it);
+    if (it.kind === 'bonk' && !it.done && b.x > it.x + it.w / 2 + 0.4) { it.done = true; out.passed = it; }
+    if (dx > it.w / 2 + 0.35) continue;
+    if (it.kind === 'solid' && b.y < it.y1 - 0.4) out.hit = it;
+    if (it.kind === 'bonk' && b.y < it.y1 && top > it.y0) { if (!iron) out.hit = it; else if (!it.bashed) { it.bashed = true; out.bashed = it; } }
+    if (it.kind === 'power' && !it.done && b.y < it.y1 && top > it.y0) { it.done = true; b.power = it.power; b.until = it.until; out.power = it; }
+    if (it.kind === 'teeth' && !it.done && b.y < it.y1 && top > it.y0) { it.done = true; out.teeth = it; }
+    if (it.kind === 'spring' && b.y < 0.3 && b.vy <= 0 && !b.fell) { b.vy = JUMP * 1.35; b.ground = b.dive = false; b.coyote = 0; out.sprung = it; }
+    if (it.kind === 'hole' && b.y < -0.9) out.hit = it;
+  }
+  return out;
+}
+
+// A player who presses on the beat, or `late` seconds after it
+function makeBot(course, late = 0) {
+  const beat = course.unit / course.speed, tucks = course.plan.filter(p => p[1] === 'tuck');
+  let next = 0, tuck = 0;
+  return b => {
+    const t = b.x / course.speed - late, input = { press: false, hold: false, tuck: false, dive: false };
+    while (next < course.plan.length && course.plan[next][0] * beat <= t) input.press ||= course.plan[next++][1] === 'jump';
+    while (tuck < tucks.length && t >= tucks[tuck][0] * beat + 0.45) tuck++;
+    input.tuck = tuck < tucks.length && t >= tucks[tuck][0] * beat + 0.03;
+    if (b.power === 'cape') {
+      const bird = course.items.find(it => it.type === 'q' && it.x + 1 > b.x);
+      input.hold = b.y + b.vy * 0.1 < (bird && bird.x - b.x < course.unit * 5 && bird.mid < 6 ? 6.2 : 4.7);
+    } else if (b.fly) { const gate = course.items.find(it => it.type === 'G' && it.x + 1 > b.x); input.hold = b.y + b.vy * 0.1 < (gate ? gate.mid : 2.5) - 0.7; }
+    return input;
+  };
+}
+const renew = course => { for (const it of course.items) it.done = it.bashed = false; };
+function playThrough(course, late = 0, usePowers = true, idleIron = false) {
+  const b = newBody(), bot = makeBot(course, late), used = [];
+  let hit = null, teeth = 0, seconds = 0;
+  renew(course);
+  if (!usePowers) for (const it of course.items) if (it.kind === 'power') it.done = true;
+  while (!hit && b.x < course.finish) {
+    const input = bot(b);
+    if (idleIron && b.power === 'iron') input.press = input.tuck = false;
+    const step = tempo(b, course) / 120, out = stepBody(b, course, input, step);
+    seconds += 1 / 120; if (out.teeth) teeth++; hit = out.hit ?? null;
+    if (out.power) used.push([b.power, seconds]); if (out.expired) used.at(-1).push(seconds);
+  }
+  renew(course);
+  return { hit, teeth, seconds, used, x: b.x };
+}
+// Only courses that can be finished, with every denture, are used: by a slightly early and a slightly late
+// player who grabs every superpower, and by one who misses them all.
+function makeCourse(level, seed) {
+  let course;
+  for (let tries = 0; tries < 40; tries++) {
+    course = layCourse(level, (seed + tries * 7919) >>> 0);
+    course.tries = tries;
+    if ([[0, true], [-0.03, true], [0.04, true], [0, false]].every(how => { const r = playThrough(course, ...how); return !r.hit && r.teeth === 3; })) return course;
+  }
+  return course;
+}
+// SIM END
+
+// --- Colours: all mixed from the palette ---
+const mix = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
+const DARK = PALETTE.mode === 'dark';
+const WHITE = '#ffffff', BLACK = '#000000';
+const cream = mix(PALETTE.yellow, WHITE, 0.75), ink = mix(PALETTE.background, BLACK, DARK ? 0.5 : 0.85);
+const steel = mix(PALETTE.muted, WHITE, 0.35);
+const SKINS = [mix(PALETTE.orange, WHITE, 0.6), mix(PALETTE.orange, BLACK, 0.35), mix(PALETTE.orange, BLACK, 0.65), mix(PALETTE.orange, WHITE, 0.3)];
+const SHIRTS = [PALETTE.red, PALETTE.green, PALETTE.magenta, PALETTE.cyan, PALETTE.yellow];
+const HAIRS = [ink, mix(PALETTE.orange, BLACK, 0.6), mix(PALETTE.yellow, BLACK, 0.1), mix(PALETTE.red, BLACK, 0.3)];
+const WORLDS = [
+  { sky: mix(PALETTE.background, PALETTE.blue, DARK ? 0.22 : 0.3), land: mix(PALETTE.background, PALETTE.green, 0.4) },
+  { sky: mix(PALETTE.background, PALETTE.magenta, DARK ? 0.24 : 0.3), land: mix(PALETTE.background, PALETTE.yellow, 0.35) },
+  { sky: mix(PALETTE.background, PALETTE.orange, DARK ? 0.26 : 0.3), land: mix(PALETTE.background, PALETTE.blue, 0.45) },
+];
+
+// --- Shape kit: every prop is built from a few shared unit shapes ---
+const GEO = {
+  box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeometry(0.5, 20, 14), tube: new THREE.CylinderGeometry(0.5, 0.5, 1, 20),
+  cone: new THREE.ConeGeometry(0.5, 1, 20), roof: new THREE.ConeGeometry(0.72, 1, 4), ring: new THREE.TorusGeometry(0.5, 0.07, 10, 28),
+  dome: new THREE.SphereGeometry(0.5, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), disc: new THREE.CircleGeometry(0.5, 32),
+};
+const _materials = new Map();
+function paint(color, glow = 0) {
+  const key = color + glow;
+  if (!_materials.has(key)) _materials.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.65, emissive: color, emissiveIntensity: glow }));
+  return _materials.get(key);
+}
+function part(parent, shape, color, [x, y, z], [w, h, d] = [1, 1, 1], [rx, ry, rz] = [0, 0, 0], glow = 0) {
+  const mesh = new THREE.Mesh(GEO[shape], paint(color, glow));
+  mesh.position.set(x, y, z); mesh.scale.set(w, h, d); mesh.rotation.set(rx, ry, rz);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
+function sign(text, w, h, back, front) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w);
+  const g = c.getContext('2d'); g.fillStyle = back; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = front; g.font = `bold ${c.height * 0.62}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 256, c.height / 2, 480);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map }));
+}
+
+const POWER_COLORS = { glasses: PALETTE.green, cape: PALETTE.cyan, nap: PALETTE.magenta, iron: PALETTE.yellow };
+const swingers = [];     // { node, axis, size, rate, phase }: anything that waves or sways
+const swing = (node, axis, size, rate, phase = 0) => swingers.push({ node, axis, size, rate, phase, rest: node.rotation[axis] });
+
+// --- Gramps ---
+let towel, hoops = [], blower, gramps, spin, barrel, figure, head, legs, arms, staves = [];
+function buildGramps() {
+  const skin = SKINS[0], white = mix(PALETTE.foreground, WHITE, 0.85);
+  gramps = pivot(scene, 0, 0, 0);
+  spin = pivot(gramps, 0, 0.85, 0);           // flips about the barrel's middle
+  figure = pivot(spin, 0, -0.85, 0);
+  figure.rotation.y = -0.5;                   // turned a little to the camera
+  // Vest and boxers, seen once the barrel is gone
+  part(figure, 'tube', white, [0, 1.05, 0], [0.55, 0.6, 0.45]);
+  part(figure, 'tube', PALETTE.red, [0, 0.66, 0], [0.62, 0.34, 0.5]);
+  for (const [x, y] of [[-0.12, 0.7], [0.14, 0.62], [0.02, 0.76]]) part(figure, 'ball', white, [x, y, 0.25], [0.08, 0.08, 0.04]);
+  legs = [-1, 1].map(side => {
+    const leg = pivot(figure, 0, 0.55, side * 0.15);
+    part(leg, 'tube', skin, [0, -0.22, 0], [0.14, 0.45, 0.14]);
+    part(leg, 'ball', PALETTE.magenta, [0.08, -0.46, 0], [0.4, 0.18, 0.22]);
+    return leg;
+  });
+  arms = [-1, 1].map(side => {
+    const arm = pivot(figure, 0, 1.12, side * 0.42);
+    part(arm, 'tube', skin, [0, 0.02, side * 0.22], [0.13, 0.46, 0.13], [Math.PI / 2, 0, 0]);
+    part(arm, 'ball', skin, [0, 0.02, side * 0.48], [0.2, 0.2, 0.2]);
+    return arm;
+  });
+  part(figure, 'ball', white, [0, 1.3, 0], [0.56, 0.3, 0.62]);                  // shoulders
+  head = pivot(figure, 0, 1.42, 0);
+  part(head, 'tube', mix(skin, BLACK, 0.12), [-0.03, -0.02, 0], [0.3, 0.42, 0.3]);   // neck, down into the vest
+  part(head, 'ring', white, [-0.02, -0.06, 0], [0.4, 0.4, 0.7], [Math.PI / 2, 0, 0]);  // collar
+  part(head, 'ball', skin, [0, 0.28, 0], [0.58, 0.6, 0.56]);
+  part(head, 'ball', white, [0.12, 0.08, 0], [0.5, 0.44, 0.52]);                 // beard
+  part(head, 'cone', white, [0.2, -0.1, 0], [0.32, 0.3, 0.34], [Math.PI, 0, 0]);
+  part(head, 'ball', mix(skin, PALETTE.red, 0.35), [0.33, 0.24, 0], [0.18, 0.17, 0.18]); // nose
+  for (const side of [-1, 1]) {
+    part(head, 'ball', white, [0.29, 0.14, side * 0.12], [0.16, 0.1, 0.26], [side * 0.3, 0, 0]);  // moustache
+    part(head, 'ball', WHITE, [0.23, 0.35, side * 0.12], [0.13, 0.17, 0.15]);
+    part(head, 'ball', BLACK, [0.29, 0.35, side * 0.12], [0.05, 0.08, 0.07]);
+    part(head, 'ring', ink, [0.29, 0.35, side * 0.13], [0.23, 0.23, 0.23], [0, Math.PI / 2, 0]);  // glasses
+    part(head, 'ball', white, [-0.08, 0.26, side * 0.26], [0.26, 0.24, 0.14]);
+  }
+  part(head, 'dome', PALETTE.blue, [-0.02, 0.42, 0], [0.64, 0.42, 0.62]);        // flat cap
+  part(head, 'tube', PALETTE.blue, [0.22, 0.44, 0], [0.42, 0.05, 0.46]);
+
+  // His own light, so the face reads against any sky
+  head.traverse(m => { if (m.isMesh && m.material.color.getHex()) { m.material = m.material.clone(); m.material.emissive.copy(m.material.color); m.material.emissiveIntensity = 0.32; } });
+
+  blower = pivot(figure, 0.1, 0.75, 0.75);
+  part(blower, 'box', PALETTE.orange, [0, 0.1, 0], [0.5, 0.42, 0.36]);
+  part(blower, 'tube', ink, [-0.3, -0.35, 0], [0.2, 0.9, 0.2], [0, 0, -0.5]);
+  part(blower, 'ring', ink, [0, 0.36, 0], [0.34, 0.34, 0.8]);
+  blower.visible = false;
+
+  towel = pivot(figure, -0.3, 1.3, 0);        // a striped bath towel, tied on as a cape
+  for (let n = 0; n < 5; n++) part(towel, 'box', n % 2 ? cream : PALETTE.cyan, [-0.15 - n * 0.3, 0, 0], [0.31, 0.05, 0.95]);
+  part(towel, 'ball', cream, [0.12, 0.02, 0.2], [0.2, 0.16, 0.2]);
+  towel.visible = false;
+
+  // The barrel: a turned profile with drawn staves, and iron hoops
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const g = c.getContext('2d'), wood = mix(PALETTE.orange, BLACK, 0.18);
+  for (let i = 0; i < 14; i++) {
+    g.fillStyle = mix(wood, i % 2 ? BLACK : WHITE, 0.05 + (i * 7 % 5) * 0.025); g.fillRect(i * 512 / 14, 0, 37, 128);
+    g.fillStyle = mix(wood, BLACK, 0.6); g.fillRect(i * 512 / 14, 0, 3, 128);
+    for (let n = 0; n < 3; n++) g.fillRect(i * 512 / 14 + 9 + n * 8, (i * 37 + n * 41) % 90, 1, 34);
+  }
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+  const profile = [];
+  for (let i = 0; i <= 12; i++) profile.push(new THREE.Vector2(0.45 + 0.13 * Math.sin(i / 12 * Math.PI), i / 12));
+  barrel = pivot(figure, 0, 0.36, 0);
+  const body = new THREE.Mesh(new THREE.LatheGeometry(profile, 28), new THREE.MeshStandardMaterial({ map, roughness: 0.7, side: THREE.DoubleSide }));
+  body.castShadow = true;
+  barrel.add(body);
+  barrel.userData.skin = body.material;
+  for (const [y, r] of [[0.1, 0.98], [0.34, 1.12], [0.68, 1.12], [0.92, 0.98]]) part(barrel, 'ring', steel, [0, y, 0], [r, r, 0.8], [Math.PI / 2, 0, 0]);
+
+  for (let i = 0; i < 12; i++) {
+    const stave = part(scene, i < 9 ? 'box' : 'ring', i < 9 ? wood : steel, [0, 0, 0], i < 9 ? [0.2, 1, 0.07] : [1.1, 1.1, 1]);
+    stave.visible = false;
+    staves.push({ mesh: stave, v: new THREE.Vector3(), turn: 0 });
+  }
+}
+function burstBarrel() {
+  barrel.visible = false;
+  staves.forEach((s, i) => {
+    const a = i / 12 * Math.PI * 2;
+    s.mesh.visible = true;
+    s.mesh.position.set(gramps.position.x + Math.cos(a) * 0.5, gramps.position.y + 0.9, Math.sin(a) * 0.5);
+    s.mesh.rotation.set(0, a, 0);
+    s.v.set(Math.cos(a) * 5, 6 + (i * 5 % 7), Math.sin(a) * 3 + 1);
+    s.turn = 5 + i % 4 * 3;
+  });
+}
+
+// --- Obstacles ---
+function buildKid(parent, x, z, i, trike) {
+  const kid = pivot(parent, x, trike ? 0.18 : 0, z), skin = SKINS[i % 4], shirt = SHIRTS[i % 5], hair = HAIRS[(i * 3 + 1) % 4];
+  kid.rotation.y = Math.PI + 0.75;            // facing Gramps and the camera
+  for (const side of [-1, 1]) {
+    part(kid, 'tube', mix(PALETTE.blue, BLACK, 0.35), [0, 0.18, side * 0.1], [0.14, 0.32, 0.14]);
+    part(kid, 'ball', cream, [0.05, 0.05, side * 0.1], [0.26, 0.12, 0.15]);
+    const arm = pivot(kid, 0, 0.62, side * 0.18);
+    part(arm, 'tube', skin, [0, 0.14, side * 0.07], [0.09, 0.32, 0.09], [side * 0.45, 0, 0]);
+    part(arm, 'ball', skin, [0, 0.31, side * 0.15], [0.13, 0.13, 0.13]);
+    swing(arm, 'x', 0.35, 9, i + side);
+  }
+  part(kid, 'tube', shirt, [0, 0.5, 0], [0.36, 0.38, 0.32]);
+  part(kid, 'box', cream, [0, 0.5, 0], [0.37, 0.07, 0.29]);
+  part(kid, 'ball', skin, [0, 0.93, 0], [0.5, 0.5, 0.5]);
+  part(kid, 'dome', hair, [-0.03, 0.97, 0], [0.56, 0.5, 0.56]);
+  if (i % 2) for (const side of [-1, 1]) part(kid, 'ball', hair, [-0.06, 0.98, side * 0.3], [0.22, 0.22, 0.2]);
+  else part(kid, 'cone', shirt, [0, 1.3, 0], [0.26, 0.28, 0.26]);
+  for (const side of [-1, 1]) part(kid, 'ball', BLACK, [0.23, 0.93, side * 0.09], [0.06, 0.09, 0.06]);
+  part(kid, 'ball', mix(PALETTE.red, BLACK, 0.3), [0.23, 0.8, 0], [0.06, 0.08, 0.15]);
+  return kid;
+}
+function wheel(parent, x, y, z, size) {
+  part(parent, 'tube', ink, [x, y, z], [size, 0.2, size], [Math.PI / 2, 0, 0]);
+  part(parent, 'tube', steel, [x, y, z + 0.06], [size * 0.5, 0.2, size * 0.5], [Math.PI / 2, 0, 0]);
+}
+function buildItem(parent, it, i) {
+  const g = pivot(parent, it.x, it.up ? CEILING : it.base ?? 0, 0);
+  if (it.up) g.rotation.x = Math.PI;          // hanging from the magnet rail
+  if (it.type === 'W') for (let n = 0; n < 3; n++) buildKid(g, (n - 1) * 0.8, n % 2 ? -0.15 : 0.1, i + n);
+  if (it.type === 's') {
+    buildKid(g, 0, 0, i, true);
+    part(g, 'box', PALETTE.magenta, [0, 0.16, 0], [1.1, 0.07, 0.34], undefined, 0.3);
+    for (const x of [-0.36, 0.36]) wheel(g, x, 0.08, 0.05, 0.16);
+  }
+  if (it.type === 'r') {
+    const wood = mix(PALETTE.orange, i % 2 ? BLACK : WHITE, 0.2), n = Math.round(it.w / 1.2), w = it.w / n, rows = Math.round(it.y1 / 1.1);
+    for (let x = 0; x < n; x++) for (let row = 0; row < rows; row++) {
+      part(g, 'box', wood, [(x + 0.5) * w - it.w / 2, row * 1.1 + 0.55, 0], [w - 0.06, 1.05, 1.9]);
+      part(g, 'box', mix(wood, BLACK, 0.4), [(x + 0.5) * w - it.w / 2, row * 1.1 + 0.55, 0.96], [w * 1.05, 0.13, 0.05], [0, 0, 0.7]);
+    }
+    part(g, 'box', cream, [0, it.y1 - 0.05, 0], [it.w, 0.1, 2]);
+  }
+  if (it.type === 'O') {
+    part(g, 'box', BLACK, [0, 0.01, 0], [it.w, 0.04, 3.2]).castShadow = false;
+    for (const x of [-1, 1]) part(g, 'box', PALETTE.yellow, [x * it.w / 2, 0.04, 0], [0.22, 0.08, 3.3]);
+    for (let x = 0; x < it.w; x += 1.3) part(g, 'box', x / 1.3 % 2 < 1 ? PALETTE.orange : cream, [x - it.w / 2 + 0.65, 0.6, -1.75], [1.3, 0.3, 0.1]);
+  }
+  if (it.type === 'a') for (let n = 0; n < 5; n++) {
+    const a = n / 5 * Math.PI * 2, x = Math.cos(a) * 0.45, y = it.mid + Math.sin(a) * 0.45;
+    part(g, 'ball', SHIRTS[n], [x, y, 0.1 * (n % 3)], [0.72, 0.86, 0.72], undefined, 0.45);
+    part(g, 'tube', cream, [x / 2, y - 0.9, 0], [0.03, 1.1, 0.03], [0, 0, -x * 0.5]).castShadow = false;
+  }
+  if (it.type === 'p') {
+    const p = it.node = pivot(g, 0, 3.1, 0), color = POWER_COLORS[it.power];
+    part(p, 'ring', color, [0, 0, 0], [1.7, 1.7, 1.2], undefined, 0.8);
+    if (it.power === 'glasses') { for (const x of [-0.29, 0.29]) { part(p, 'ring', ink, [x, 0, 0.1], [0.5, 0.5, 1]); part(p, 'ball', WHITE, [x, 0, 0.08], [0.42, 0.42, 0.06], undefined, 0.5); } part(p, 'box', ink, [0, 0.04, 0.1], [0.14, 0.06, 0.06]); }
+    if (it.power === 'cape') for (let n = 0; n < 4; n++) part(p, 'box', n % 2 ? cream : PALETTE.cyan, [0, 0.36 - n * 0.24, 0], [0.62 + n * 0.09, 0.24, 0.1], undefined, 0.3);
+    if (it.power === 'nap') { part(p, 'box', cream, [0, -0.16, 0], [1, 0.42, 0.3], undefined, 0.3); part(p, 'ball', PALETTE.blue, [0, 0.18, 0.04], [0.6, 0.6, 0.4], undefined, 0.3); part(p, 'ball', cream, [0.33, 0.4, 0.1], [0.2, 0.2, 0.2], undefined, 0.4); }
+    if (it.power === 'iron') { part(p, 'tube', steel, [0, 0, 0], [0.7, 0.9, 0.5], undefined, 0.3); for (const y of [-0.28, 0.28]) part(p, 'tube', ink, [0, y, 0], [0.76, 0.1, 0.56]); }
+  }
+  if (it.type === 'q') {
+    const b = pivot(g, 0, it.mid, 0); b.rotation.y = Math.PI;
+    part(b, 'ball', steel, [0, 0, 0], [0.95, 0.5, 0.5]); part(b, 'ball', mix(steel, BLACK, 0.3), [0.42, 0.25, 0], [0.36, 0.36, 0.34]);
+    part(b, 'cone', PALETTE.orange, [0.66, 0.22, 0], [0.13, 0.24, 0.13], [0, 0, -Math.PI / 2]); part(b, 'box', steel, [-0.6, 0.03, 0], [0.45, 0.07, 0.3]);
+    for (const side of [-1, 1]) {
+      part(b, 'ball', WHITE, [0.5, 0.32, side * 0.14], [0.12, 0.12, 0.08]);
+      const wing = pivot(b, 0, 0.1, side * 0.2); part(wing, 'box', mix(steel, WHITE, 0.3), [-0.05, 0, side * 0.4], [0.5, 0.06, 0.8]); swing(wing, 'x', 0.7 * side, 14, i);
+    }
+  }
+  if (it.type === 'G') {
+    const color = SHIRTS[i % 5], h = it.top ? 9.5 - it.y0 : it.y1, y = it.top ? it.y0 + h / 2 : h / 2;
+    for (let n = 0, count = Math.max(1, Math.round(h / 0.8)); n < count; n++) part(g, 'box', n % 2 ? cream : color, [0, y - h / 2 + (n + 0.5) * h / count, 0], [1, h / count, 1.6]);
+    part(g, 'box', ink, [0, it.top ? it.y0 + 0.12 : it.y1 - 0.12, 0], [1.3, 0.24, 1.9]);
+  }
+  if (it.type === 'm') {
+    part(g, 'box', steel, [0, CEILING + 0.2, 0], [it.w, 0.4, 1.8]);
+    for (let x = 0.6; x < it.w; x += 1.6) part(g, 'box', x / 1.6 % 2 < 1 ? PALETTE.yellow : ink, [x - it.w / 2, CEILING + 0.2, 0.92], [0.8, 0.3, 0.04]);
+    for (let x = 1; x < it.w; x += 6) {                  // red horseshoe magnets along the top
+      for (const side of [-0.35, 0.35]) { part(g, 'box', PALETTE.red, [x - it.w / 2 + side, CEILING + 0.95, 0], [0.26, 0.7, 0.4]); part(g, 'box', cream, [x - it.w / 2 + side, CEILING + 0.5, 0], [0.28, 0.25, 0.42]); }
+      part(g, 'box', PALETTE.red, [x - it.w / 2, CEILING + 1.35, 0], [0.96, 0.3, 0.4]);
+    }
+    for (const x of [-1, 1]) part(g, 'box', steel, [x * (it.w / 2 - 0.3), CEILING / 2, -1.7], [0.35, CEILING + 0.8, 0.35]);
+  }
+  if (it.type === 'f') {                                 // the shed the leaf blower comes from
+    part(g, 'box', mix(PALETTE.orange, BLACK, 0.4), [-it.w / 2 - 0.5, 1.2, -2.4], [2, 2.4, 1.2]);
+    part(g, 'box', PALETTE.red, [-it.w / 2 - 0.5, 2.5, -2.4], [2.4, 0.25, 1.7]);
+  }
+  if (it.type === 'k') buildKid(g, 0, 0, i);
+  if (it.type === 'K') { buildKid(g, -0.42, 0.1, i); buildKid(g, 0.42, -0.1, i + 1); }
+  if (it.type === 't') {
+    buildKid(g, 0.1, 0, i, true);
+    part(g, 'box', PALETTE.red, [0.1, 0.32, 0], [0.9, 0.1, 0.16]);
+    part(g, 'tube', steel, [-0.42, 0.5, 0], [0.06, 0.6, 0.06], [0, 0, 0.25]);
+    wheel(g, -0.42, 0.25, 0, 0.5); wheel(g, 0.5, 0.17, 0.2, 0.34); wheel(g, 0.5, 0.17, -0.2, 0.34);
+  }
+  if (it.type === 'g') {
+    part(g, 'tube', PALETTE.blue, [0, 0.2, 0], [0.46, 0.4, 0.4]);
+    part(g, 'ball', SKINS[0], [0, 0.45, 0], [0.34, 0.34, 0.34]);
+    part(g, 'cone', cream, [-0.06, 0.32, 0.1], [0.3, 0.36, 0.26], [Math.PI, 0, 0]);
+    part(g, 'cone', PALETTE.red, [0, 0.76, 0], [0.4, 0.56, 0.4]);
+  }
+  if (it.type === 'h') {
+    part(g, 'tube', PALETTE.red, [0, 0.38, 0], [0.42, 0.76, 0.42]);
+    part(g, 'dome', PALETTE.red, [0, 0.76, 0], [0.5, 0.42, 0.5]);
+    part(g, 'tube', PALETTE.yellow, [0, 0.5, 0], [0.24, 0.72, 0.24], [Math.PI / 2, 0, 0]);
+    part(g, 'tube', PALETTE.yellow, [0, 0.05, 0], [0.6, 0.1, 0.6]);
+  }
+  if (it.type === 'o') {
+    const pit = part(g, 'disc', BLACK, [0, 0.03, 0], [2.6, 2.6, 1], [-Math.PI / 2, 0, 0]); pit.castShadow = false;
+    part(g, 'ring', PALETTE.yellow, [0, 0.03, 0], [2.6, 2.6, 0.5], [Math.PI / 2, 0, 0]);
+    for (const x of [-1.25, 1.25]) {
+      part(g, 'cone', PALETTE.orange, [x, 0.38, -1.15], [0.42, 0.76, 0.42]);
+      part(g, 'tube', cream, [x, 0.36, -1.15], [0.27, 0.12, 0.27]);
+    }
+  }
+  if (it.type === 'l') {
+    for (const z of [-1.5, 1.5]) part(g, 'tube', steel, [0, 2, z], [0.12, 4, 0.12]);
+    part(g, 'tube', cream, [0, 3.85, 0], [0.04, 3, 0.04], [Math.PI / 2, 0, 0]);
+    // A big sheet, long johns and socks, all hanging low
+    const wash = pivot(g, 0, 3.85, 0); swing(wash, 'z', 0.05, 3, i);
+    part(wash, 'box', cream, [0, -1.25, -0.5], [1.3, 2.4, 0.06]);
+    part(wash, 'box', PALETTE.cyan, [0, -2.25, -0.46], [1.3, 0.2, 0.06]);
+    part(wash, 'box', PALETTE.red, [0, -0.65, 0.4], [0.9, 1.1, 0.1]);
+    for (const x of [-0.25, 0.25]) part(wash, 'box', PALETTE.red, [x, -1.85, 0.4], [0.36, 1.5, 0.1]);
+    for (const x of [-0.65, 0.65]) part(wash, 'box', PALETTE.red, [x, -0.7, 0.4], [0.28, 1, 0.1], [0, 0, x * 0.5]);
+  }
+  if (it.type === 'c') {
+    const color = SHIRTS[(i * 2) % 5];
+    part(g, 'box', color, [0, 0.62, 0], [4.2, 0.62, 1.7]);
+    part(g, 'box', mix(PALETTE.blue, WHITE, 0.5), [0.1, 1.08, 0], [2.9, 0.42, 1.45]);
+    part(g, 'box', color, [0.1, 1.3, 0], [3.7, 0.1, 1.6]);
+    part(g, 'box', cream, [-2.1, 0.68, 0.5], [0.1, 0.2, 0.35], undefined, 0.6);
+    for (const x of [-1.25, 1.25]) for (const z of [-0.8, 0.8]) wheel(g, x, 0.35, z, 0.7);
+  }
+  if (it.type === 'b') {
+    part(g, 'box', PALETTE.yellow, [0, 1.08, 0], [14, 1.5, 2]);
+    part(g, 'box', mix(PALETTE.yellow, WHITE, 0.4), [0, 1.86, 0], [14, 0.1, 2.1]);
+    part(g, 'box', ink, [0, 0.72, 1.01], [13.8, 0.1, 0.04]);
+    for (let n = 0; n < 9; n++) part(g, 'box', mix(PALETTE.blue, WHITE, 0.5), [-6 + n * 1.5, 1.3, 1.01], [1.1, 0.6, 0.05]);
+    for (const x of [-5, 4.5]) for (const z of [-0.95, 0.95]) wheel(g, x, 0.42, z, 0.85);
+  }
+  if (it.type === 'j') {
+    part(g, 'tube', PALETTE.magenta, [0, 0.26, 0], [1.7, 0.08, 1.7], undefined, 0.4);
+    part(g, 'ring', cream, [0, 0.29, 0], [1.75, 1.75, 1], [Math.PI / 2, 0, 0]);
+    for (const [x, z] of [[-0.6, 0.5], [0.6, 0.5], [-0.6, -0.5], [0.6, -0.5]]) part(g, 'tube', steel, [x, 0.12, z], [0.08, 0.26, 0.08]);
+  }
+  if (it.type === 'v') {
+    part(g, 'box', cream, [0, 1.65, 0], [7, 2.6, 2]);
+    part(g, 'box', PALETTE.cyan, [0, 2.94, 0], [7.1, 0.12, 2.1]);
+    part(g, 'box', PALETTE.magenta, [0, 0.75, 1.01], [7, 0.4, 0.05]);
+    for (let n = 0; n < 7; n++) part(g, 'box', n % 2 ? cream : PALETTE.red, [-1.5 + n * 0.5, 2.35, 1.25], [0.5, 0.08, 0.6], [0.4, 0, 0]);
+    part(g, 'box', ink, [0, 1.75, 1.01], [3.3, 0.9, 0.05]);
+    for (const x of [-2.4, 2.4]) for (const z of [-0.95, 0.95]) wheel(g, x, 0.42, z, 0.85);
+  }
+  if (it.type === 'd') {
+    const teeth = it.node = pivot(g, 0, 3.3, 0), gold = PALETTE.yellow;
+    for (const side of [-1, 1]) {
+      part(teeth, 'box', PALETTE.red, [0, side * 0.27, 0], [0.8, 0.16, 0.4]);
+      for (let n = 0; n < 5; n++) part(teeth, 'box', mix(gold, WHITE, 0.35), [-0.3 + n * 0.15, side * 0.13, 0.12], [0.13, 0.18, 0.18], undefined, 0.5);
+    }
+  }
+  return g;
+}
+
+// --- The three places: props behind (and a few in front of) the road, wrapped around as Gramps passes ---
+const SPAN = 96;
+const worlds = [];
+function buildWorld(index) {
+  const root = new THREE.Group(), props = [], { land, sky } = WORLDS[index];
+  const place = (x, z) => { const g = pivot(root, x, 0, z); props.push(g); return g; };
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 110), new THREE.MeshBasicMaterial({ color: land }));
+  ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.03, 5);
+  root.add(ground); root.userData.ground = ground;
+  for (let i = 0; i < 9; i++) {                         // clouds
+    const g = place(i * SPAN / 9, -30 - i % 3 * 3); g.position.y = 11 + i * 5 % 7;
+    for (let n = 0; n < 4; n++) part(g, 'ball', mix(sky, WHITE, DARK ? 0.25 : 0.7), [n * 1.6, (n % 2) * 0.6, 0], [3, 1.8, 2], undefined, 0.55).castShadow = false;
+  }
+  if (index === 0) for (let i = 0; i < 12; i++) {       // houses, trees, picket fence
+    const g = place(i * 8, -9 - i % 2), wall = mix(SHIRTS[i % 5], WHITE, 0.45), roof = mix(SHIRTS[(i + 2) % 5], BLACK, 0.3);
+    part(g, 'box', wall, [0, 1.8, 0], [5, 3.6, 4]);
+    part(g, 'roof', roof, [0, 4.6, 0], [5.6, 2.2, 4.6], [0, Math.PI / 4, 0]);
+    part(g, 'box', roof, [0, 0.95, 2.02], [0.9, 1.9, 0.1]);
+    for (const x of [-1.6, 1.6]) part(g, 'box', cream, [x, 2.2, 2.02], [1, 1.1, 0.1], undefined, DARK ? 0.5 : 0);
+    part(g, 'box', roof, [1.5, 5.2, 0], [0.5, 1.6, 0.5]);
+    const t = place(i * 8 + 4, -5.5 - i % 3);
+    part(t, 'tube', mix(PALETTE.orange, BLACK, 0.55), [0, 0.8, 0], [0.35, 1.7, 0.35]);
+    part(t, 'ball', PALETTE.green, [0, 2.5, 0], [2.3, 2.5, 2.3]); part(t, 'ball', mix(PALETTE.green, WHITE, 0.15), [0.6, 3.2, 0.3], [1.4, 1.4, 1.4]);
+    const f = place(i * 8, -4);
+    for (let n = 0; n < 10; n++) part(f, 'box', cream, [-3.6 + n * 0.5, 0.4, 0], [0.22, 0.8, 0.06]);
+    part(f, 'box', cream, [-1.35, 0.5, -0.05], [5, 0.12, 0.05]);
+  }
+  if (index === 1) {
+    for (let i = 0; i < 10; i++) {                      // striped tents and bulbs on strings
+      const g = place(i * 9.6, -8 - i % 3 * 2), color = SHIRTS[i % 5];
+      for (let n = 0; n < 8; n++) { const a = n / 8 * Math.PI * 2; part(g, 'box', n % 2 ? cream : color, [Math.cos(a) * 2, 1.3, Math.sin(a) * 2], [1.65, 2.6, 0.2], [0, Math.PI / 2 - a, 0]); }
+      part(g, 'cone', color, [0, 3.7, 0], [5.4, 2.4, 5.4]); part(g, 'ball', PALETTE.yellow, [0, 5, 0], [0.4, 0.4, 0.4], undefined, 0.8);
+      const s = place(i * 9.6 + 4.8, -4);
+      part(s, 'tube', steel, [0, 2, 0], [0.12, 4, 0.12]);
+      for (let n = 0; n < 12; n++) part(s, 'ball', SHIRTS[n % 5], [n * 0.8, 3.9 - Math.sin(n / 12 * Math.PI) * 0.9, 0], [0.22, 0.28, 0.22], undefined, 0.9).castShadow = false;
+    }
+    for (const x of [14, 62]) {                         // big wheels
+      const g = place(x, -19); part(g, 'box', steel, [-2, 3, 0], [0.4, 8, 0.4], [0, 0, -0.5]); part(g, 'box', steel, [2, 3, 0], [0.4, 8, 0.4], [0, 0, 0.5]);
+      const w = pivot(g, 0, 6.8, 0.5); w.userData.turn = 0.3; root.userData.turners = [...(root.userData.turners ?? []), w];
+      part(w, 'ring', PALETTE.magenta, [0, 0, 0], [11, 11, 4]);
+      for (let n = 0; n < 8; n++) { const a = n / 8 * Math.PI * 2; part(w, 'box', steel, [Math.cos(a) * 2.7, Math.sin(a) * 2.7, 0], [5.4, 0.12, 0.12], [0, 0, a]); part(w, 'ball', SHIRTS[n % 5], [Math.cos(a) * 5.5, Math.sin(a) * 5.5, 0.3], [1.3, 1.3, 1.3], undefined, 0.35); }
+    }
+  }
+  if (index === 2) for (let i = 0; i < 8; i++) {        // boats, crates and a lighthouse on the water
+    const g = place(i * 12, -10 - i % 2 * 4), color = SHIRTS[i % 5]; swing(g, 'z', 0.05, 1.5, i);
+    part(g, 'box', color, [0, 0.7, 0], [6, 1.4, 2.4]); part(g, 'box', color, [-3, 1, 0], [1.7, 0.8, 1.7], [0, Math.PI / 4, 0]); part(g, 'box', cream, [0, 1.45, 0], [6, 0.14, 2.5]);
+    part(g, 'box', cream, [1.4, 2.2, 0], [2, 1.5, 1.7]); part(g, 'box', mix(PALETTE.blue, WHITE, 0.4), [1.4, 2.5, 0.87], [1.5, 0.5, 0.05]);
+    part(g, 'tube', steel, [-0.6, 3.8, 0], [0.16, 5, 0.16]); part(g, 'cone', cream, [-0.6, 4.2, 0], [2.6, 3.6, 0.1]);
+    const c = place(i * 12 + 6, -4.8);
+    part(c, 'box', mix(PALETTE.orange, BLACK, 0.2), [0, 0.6, 0], [1.2, 1.2, 1.2]); part(c, 'box', mix(PALETTE.orange, BLACK, 0.35), [1.3, 0.5, 0], [1, 1, 1], [0, 0.3, 0]); part(c, 'box', mix(PALETTE.orange, WHITE, 0.1), [0.5, 1.6, 0], [0.9, 0.8, 0.9], [0, 0.5, 0]);
+    if (i % 4 === 1) {
+      const l = place(i * 12 + 5, -20);
+      for (let n = 0; n < 5; n++) part(l, 'tube', n % 2 ? cream : PALETTE.red, [0, 1 + n * 2, 0], [3 - n * 0.3, 2, 3 - n * 0.3]);
+      part(l, 'tube', PALETTE.yellow, [0, 10.7, 0], [1.3, 1.4, 1.3], undefined, 0.9); part(l, 'cone', PALETTE.red, [0, 12, 0], [2, 1.3, 2]);
+    }
+  }
+  // The far side of the road, which only first person can see
+  root.userData.across = props.map(p => { const c = p.clone(); c.position.z = -p.position.z; c.rotation.y = Math.PI; c.visible = false; root.add(c); return c; });
+  root.userData.props = props;
+  scene.add(root);
+  return root;
+}
+
+// --- Tunes, written for this game: scale steps per half beat, '-' rests; played as the course rolls by ---
+const TUNES = [
+  { root: 262, scale: [0, 2, 4, 5, 7, 9, 11], chords: [0, 3, 4, 0, 5, 3, 4, 4], lead: 'square',
+    tune: '4-2-45--5-3-1---6-4-16--4---2-0-5-42--5-3-5-7---6-64-1--4-6-1---' },
+  { root: 294, scale: [0, 2, 3, 5, 7, 8, 11], chords: [0, 0, 3, 4, 0, 5, 3, 4], lead: 'sawtooth',
+    tune: '0-24-420--4-2-1-3-53-1--4-6-1-6-7-42-4--5-7-5-3-3-1-35--4-1-6---' },
+  { root: 330, scale: [0, 2, 3, 5, 7, 9, 10], chords: [0, 6, 0, 4, 2, 6, 3, 4], lead: 'square',
+    tune: '44-20-2-6-4-1---42-0-24-1-1-4---2-4-64--6-8-6-4-5-35-3--4-3-1-6-' },
+];
+const note = (song, degree, octave = 0) => song.root * 2 ** (octave + Math.floor(degree / 7) + song.scale[(degree % 7 + 7) % 7] / 12);
+function playSlot(slot) {
+  const song = TUNES[level], n = slot % 64, chord = song.chords[Math.floor(n / 8)], beat = slot % 2 === 0;
+  if (beat) { sound(note(song, slot % 4 ? chord + 4 : chord, -2), 0.2, 'triangle', undefined, 0.16); noise(0.07, 0.13, 180); }
+  else { for (const d of [0, 2, 4]) sound(note(song, chord + d, -1), 0.08, 'triangle', undefined, 0.045); noise(0.03, 0.05, 7000); }
+  if (slot % 4 === 2) noise(0.09, 0.1, 2600);
+  const step = song.tune[n];
+  if (slot >= 8 && step !== '-') sound(note(song, +step), 0.17, song.lead, undefined, 0.032);
+  if (slot >= 128 && step !== '-') sound(note(song, +step + 2), 0.13, 'triangle', undefined, 0.03);
+}
+
+// --- Dust, splinters and confetti ---
+const BITS = 160, bits = []; let bitMesh, signs, markers, nextBit = 0;
+const _dummy = new THREE.Object3D(), _eye = new THREE.Vector3(), _aim = new THREE.Vector3();
+function puff(x, y, count, colors, power) {
+  for (let i = 0; i < count; i++) {
+    const b = bits[nextBit];
+    Object.assign(b, { x, y, z: Math.random() - 0.5, vx: (Math.random() - 0.5) * power, vy: Math.random() * power, vz: (Math.random() - 0.5) * power, life: 0.5 + Math.random() * 0.6 });
+    bitMesh.setColorAt(nextBit, new THREE.Color(colors[i % colors.length]));
+    nextBit = (nextBit + 1) % BITS;
+  }
+  bitMesh.instanceColor.needsUpdate = true;
+}
+
+let level = 0, course, courseRoot, dashes, arch, slab, view = { y: 5, z: 16, look: 2.4 }, held = false;
+let keep = false, used = false, flying = false, dropY = 0, worldSwings = 0, spark = 0, zoom = 1, eyes = 0, powerFrom = 0, beeps = 0;
+let body = newBody(), slot = -1, teeth = 0, squash = 0, flip = 0, clock = 0, landedOn = 0;
+const LOSSES = { k: 'Bonked by a small child', K: 'Outnumbered by small children', q: 'Lost an argument with a pigeon', t: 'Beaten by a tricycle', g: 'Tripped over a garden gnome', h: 'Hugged a fire hydrant', o: 'Fell down a hole in the road', l: 'Got a face full of long johns', c: 'Ran into a parked car', b: 'Missed the bus. Then hit it', v: 'Met the ice cream van head on',
+  W: 'Ambushed by three small children', s: 'Flattened by a skateboard', O: 'Fell down a very long hole', G: 'Flew into a wall', r: 'Tripped on the stairs' };
+
+function build() {
+  scene.add(sun.target);
+  slab = pivot(scene, 0, 0, 0);
+  const road = part(slab, 'box', mix(PALETTE.muted, PALETTE.background, 0.35), [0, -0.26, 0], [200, 0.5, 5]);
+  road.castShadow = false;
+  for (const z of [-2.8, 2.8]) part(slab, 'box', mix(PALETTE.muted, WHITE, 0.3), [0, -0.18, z], [200, 0.5, 0.7]).castShadow = false;
+  dashes = pivot(scene, 0, 0, 0);
+  for (let i = -12; i < 14; i++) part(dashes, 'box', cream, [i * 4, 0.005, 1.7], [1.8, 0.02, 0.14]).castShadow = false;
+  bitMesh = new THREE.InstancedMesh(GEO.box, new THREE.MeshStandardMaterial({ roughness: 0.7 }), BITS);
+  bitMesh.frustumCulled = false;
+  for (let i = 0; i < BITS; i++) { bits.push({ life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }); bitMesh.setColorAt(i, new THREE.Color(WHITE)); }
+  scene.add(bitMesh);
+  buildGramps();
+  arch = pivot(scene, 0, 0, 0);
+  for (const z of [-2.6, 2.6]) for (let n = 0; n < 6; n++) part(arch, 'box', n % 2 ? cream : PALETTE.red, [0, 0.4 + n * 0.8, z], [0.4, 0.8, 0.4]);
+  part(arch, 'box', PALETTE.red, [0, 5, 0], [0.4, 0.9, 5.8]);
+  const board = sign('COOPER: BARRELS REMOVED', 7, 1.1, cream, ink); board.position.set(0, 6, 0.4); arch.add(board);
+  WORLDS.forEach((_, i) => worlds.push(buildWorld(i)));
+  signs = [1, 2, 3, 4].map(n => {
+    const s = pivot(scene, 0, 0, -3.1), board = sign(`SPEED +${Math.round((1.1 ** n - 1) * 100)}%`, 3, 0.9, PALETTE.yellow, BLACK);
+    part(s, 'tube', steel, [-1.1, 1, -0.1], [0.12, 2, 0.12]); part(s, 'tube', steel, [1.1, 1, -0.1], [0.12, 2, 0.12]);
+    board.position.y = 2.3; s.add(board); return s;
+  });
+  worldSwings = swingers.length;
+  $('levels').innerHTML = LEVELS.map((l, i) => `<button data-level="${i}"><b>${l.name}</b><span></span></button>`).join('');
+  for (const button of document.querySelectorAll('[data-level]')) button.addEventListener('click', () => choose(+button.dataset.level));
+  level = Math.min(LEVELS.length - 1, Math.max(0, saved.get('level', 0) | 0));
+  showLevel();
+}
+
+const bestOf = i => saved.get(`run-best-${i}`, null);
+function showLevel() {
+  best = bestOf(level);
+  $('best').textContent = best === null ? '—' : formatScore(best);
+  $('level').textContent = LEVELS[level].name;
+  $('over-level').textContent = LEVELS[level].name;
+  document.querySelectorAll('[data-level]').forEach((button, i) => {
+    button.classList.toggle('on', i === level);
+    button.lastChild.textContent = `Best ${bestOf(i) ?? 0}% · Dentures ${saved.get(`run-teeth-${i}`, 0)}/3`;
+  });
+}
+function choose(i) {
+  level = (i + LEVELS.length) % LEVELS.length;
+  if (!FIXED_SEED) saved.set('level', level);
+  sound(520 + level * 120, 0.08, 'triangle');
+  course = null;
+  showLevel();
+  reset();
+}
+function screenInput(key) {
+  if (ACTIONS.left.includes(key)) { choose(level - 1); return true; }
+  if (ACTIONS.right.includes(key)) { choose(level + 1); return true; }
+  if (key === 'r' && state !== 'title') { keep = true; startRound(); return true; }   // the same course again
+}
+
+function resized() {
+  camera.fov = 50; camera.updateProjectionMatrix();      // draw() widens it again in first person
+  fitCamera(17, 3, { tilt: 0.17, target: [0, 2.6, 0], margin: 1 });
+  view = { y: Math.max(camera.position.y, 4.6), z: Math.max(camera.position.z, 12) };
+}
+
+function reset() {
+  // A new course every round, unless the player asked for the same one or has only seen it behind the title
+  if (!course || (used && !keep)) {
+    if (courseRoot) scene.remove(courseRoot);
+    swingers.length = worldSwings;
+    course = makeCourse(LEVELS[level], Math.floor(random() * 2 ** 32));
+    courseRoot = new THREE.Group();
+    course.nodes = course.items.map((it, n) => buildItem(courseRoot, it, n));
+    markers = new THREE.Group(); courseRoot.add(markers);
+    for (const p of course.items) if (p.power === 'glasses') for (const [at, what] of course.plan) {
+      const x = at * course.unit;
+      if (x <= p.x || x >= p.until) continue;
+      if (what === 'jump') { part(markers, 'ring', PALETTE.green, [x, 0.06, 0], [2, 2, 1.4], [Math.PI / 2, 0, 0], 1); part(markers, 'disc', PALETTE.green, [x, 0.03, 0], [1, 1, 1], [-Math.PI / 2, 0, 0], 1); }
+      else for (const z of [-1, 0, 1]) part(markers, 'box', PALETTE.magenta, [x + 0.6, 0.05, z * 0.9], [1.2, 0.06, 0.6], undefined, 1);
+    }
+    scene.add(courseRoot);
+    signs.forEach((s, i) => { s.position.x = course.finish * (i + 1) / 5; });
+  }
+  used = keep = false;
+  worlds.forEach((w, i) => { w.visible = i === level; });
+  scene.background.set(WORLDS[level].sky); scene.fog.color.set(WORLDS[level].sky);
+  renew(course);
+  for (const it of course.items) { if (it.node) it.node.visible = true; }
+  course.nodes.forEach(node => { node.userData.gone = false; });
+  arch.position.x = course.finish - 2.5;
+  body = newBody(); slot = -1; teeth = 0; score = 0; squash = flip = 0; held = false; landedOn = 0;
+  barrel.visible = true; spin.rotation.set(0, 0, 0); blower.visible = towel.visible = false; showPower();
+  for (const s of staves) s.mesh.visible = false;
+  $('teeth').textContent = '0/3'; $('bar').style.width = '0'; $('hint').textContent = '';
+}
+
+// The timer: name, seconds left and a bar that empties
+function showPower() {
+  const on = body.power && state === 'playing', left = on ? Math.max(0, (body.until - body.x) / (course.speed * tempo(body, course))) : 0;
+  $('power').classList.toggle('on', !!on);
+  document.body.dataset.power = on ? body.power : '';
+  if (!on) return 0;
+  $('power').style.setProperty('--power', POWER_COLORS[body.power]);
+  $('power').classList.toggle('low', left < 2);
+  $('power-name').textContent = POWERS[body.power].name;
+  $('power-left').textContent = `${left.toFixed(1)}s`;
+  $('power-bar').style.width = `${Math.max(0, (body.until - body.x) / (body.until - powerFrom) * 100)}%`;
+  return left;
+}
+
+function finish(won, text) {
+  const title = won ? 'FREE AT LAST' : 'BONK!';
+  $('hint').textContent = ''; dropY = feet(body); blower.visible = towel.visible = false;
+  endRound(won, { title, detail: text });
+  showPower();
+  saved.set(`run-best-${level}`, best ?? 0);
+  if (won) saved.set(`run-teeth-${level}`, Math.max(teeth, saved.get(`run-teeth-${level}`, 0)));
+  showLevel();
+  burstBarrel();
+}
+
+function update(dt) {
+  const press = wasPressed('jump') || wasClicked(0);
+  if (wasPressed('jump')) held = true;            // the key that started the round does not count as held
+  if (!isHeld('jump')) held = false;
+  used = true;
+  const before = stage(body.x, course);
+  const out = stepBody(body, course, { press, hold: held, tuck: isHeld('down'), dive: wasPressed('down') }, dt * tempo(body, course));
+  const y = feet(body);
+  if (stage(body.x, course) > before) {
+    [523, 659, 784, 1047].forEach((f, i) => sound(f * (1 + before * 0.1), 0.12 + i * 0.08, 'square', f * 1.5, 0.04));
+    $('speed').textContent = `Speed +${Math.round((pace(body.x, course) - 1) * 100)}%`;
+    $('speed').classList.remove('pop'); void $('speed').offsetWidth; $('speed').classList.add('pop');
+  }
+
+  const now = Math.floor(body.x / course.unit);
+  if (now !== slot) {
+    slot = now; playSlot(slot);
+    for (const [at, text] of course.hints) if (at === slot) $('hint').textContent = text;
+  }
+  score = Math.min(100, Math.floor(body.x / course.finish * 100));
+  if (out.jumped) { squash = 0.25; flip = 0; sound(240, 0.13, 'triangle', 520, 0.12); puff(body.x, y, 5, [cream], 3); }
+  if (out.landed) { squash = -0.3; noise(0.08, 0.2, 420); puff(body.x, body.up ? CEILING : y, 7, [cream, steel], 4); }
+  if (out.sprung) { squash = 0.45; flip = 0; sound(180, 0.35, 'sine', 900, 0.2); puff(body.x, 0.3, 14, [PALETTE.magenta, cream], 6); }
+  if (out.power) {
+    out.power.node.visible = false; powerFrom = body.x; beeps = 3; squash = 0.4;
+    [392, 523, 659, 1047].forEach((f, i) => sound(f, 0.2 + i * 0.12, 'triangle', f * 1.02, 0.1));
+    puff(out.power.x, 3.1, 26, [POWER_COLORS[body.power], WHITE], 9);
+  }
+  if (out.expired) { sound(700, 0.3, 'triangle', 200, 0.12); puff(body.x, y + 1, 14, [POWER_COLORS[out.expired], cream], 6); }
+  const left = body.power || out.expired ? showPower() : 0;
+  if (body.power && left < beeps) { beeps = Math.ceil(left) - 1; sound(980, 0.07, 'square', undefined, 0.05); }
+  if (out.bashed) { shake = 0.12; noise(0.12, 0.25, 1500); sound(220, 0.12, 'square', 440, 0.06); }
+  if (out.popped) {
+    squash = 0.3; flip = 0; noise(0.09, 0.3, 5000); sound(500, 0.2, 'triangle', 1300, 0.12);
+    course.nodes[course.items.indexOf(out.popped)].userData.gone = true;
+    puff(out.popped.x, out.popped.mid, 18, SHIRTS, 8);
+  }
+  if (out.flipped) { squash = 0.35; sound(body.up ? 160 : 640, 0.3, 'sine', body.up ? 640 : 160, 0.16); }
+  if (out.flying) noise(0.35, 0.2, 900);
+  if (body.fly && body.power !== 'cape' && held && (spark += dt) > 0.05) { spark = 0; puff(body.x - 0.5, y + 0.3, 2, [cream, PALETTE.green], 4); noise(0.06, 0.05, 700); }
+  if (out.passed) sound(1150, 0.05, 'triangle', 1500, 0.05);
+  if (out.teeth) {
+    teeth++; out.teeth.node.visible = false; $('teeth').textContent = `${teeth}/3`;
+    [880, 1175, 1568].forEach(f => sound(f, 0.35, 'triangle', undefined, 0.09));
+    puff(out.teeth.x, (out.teeth.base ?? 0) + 3.3, 20, [PALETTE.yellow, WHITE], 7);
+  }
+  if (out.hit) {
+    shake = 0.45; noise(0.4, 0.4, 700); sound(300, 0.5, 'sawtooth', 60, 0.12);
+    puff(body.x, y + 1, 24, [PALETTE.orange, cream], 9);
+    return finish(false, `${LOSSES[out.hit.type]} at ${score}%`);
+  }
+  if (body.x >= course.finish) {
+    score = 100;
+    [523, 659, 784, 1047].forEach(f => sound(f, 0.9, 'triangle', undefined, 0.1));
+    puff(body.x, 2, 90, SHIRTS, 14);
+    finish(true, `Out of the barrel with ${teeth} of 3 golden dentures`);
+  }
+}
+
+function draw(dt) {
+  if (state === 'paused') return;
+  clock += dt;
+  const playing = state === 'playing', lost = state === 'over', won = state === 'won', broken = !barrel.visible;
+  const ended = lost || won, inverted = body.up && !ended;
+  const at = body.up ? feet(body) + 0.05 : body.y;         // upside down he turns about the barrel's middle
+  gramps.position.set(body.x, at, 0);
+  spin.rotation.x = THREE.MathUtils.damp(spin.rotation.x, inverted ? Math.PI : 0, 14, dt);
+  figure.rotation.y = THREE.MathUtils.damp(figure.rotation.y, inverted ? 0.5 : -0.5, 14, dt);
+  const caped = body.power === 'cape' && !ended, iron = body.power === 'iron' && !ended;
+  blower.visible = body.fly && !caped && !ended;
+  towel.visible = caped; towel.rotation.x = 0.85 + Math.sin(clock * 11) * 0.12; towel.rotation.z = 0.25 + Math.sin(clock * 16) * 0.16;
+  barrel.children[0].material = iron ? paint(steel, 0.35) : barrel.userData.skin;
+  eyes = THREE.MathUtils.damp(eyes, body.power === 'glasses' && !ended ? 1 : 0, 7, dt);
+  const inside = eyes > 0.5;
+  if (won) gramps.position.y = Math.abs(Math.sin(clock * 6)) * 0.7;
+  if (lost) gramps.position.y = dropY = Math.max(body.fell ? -1.2 : 0, dropY - dt * 9);
+
+  // Barrel, limbs and head
+  const tucked = body.tuck && !broken, k = 18;
+  barrel.position.y = THREE.MathUtils.damp(barrel.position.y, tucked ? 0 : 0.36, k, dt);
+  head.position.y = THREE.MathUtils.damp(head.position.y, tucked ? 0.42 : 1.42, k, dt);
+  const limb = tucked ? 0.01 : 1;
+  for (const l of [...legs, ...arms]) l.scale.setScalar(Math.max(0.01, THREE.MathUtils.damp(l.scale.x, limb, k, dt)));
+  const running = !lost && (body.ground || !playing), step = clock * 20 * (playing ? tempo(body, course) : 1);
+  legs.forEach((l, i) => { l.rotation.z = running ? Math.sin(step + i * Math.PI) * 0.9 : (i ? 0.7 : -0.6); });
+  arms.forEach((a, i) => { a.rotation.x = (i ? -1 : 1) * (won ? 1.2 : body.ground ? 0.25 + Math.sin(clock * 20 + i) * 0.25 : 0.7 + Math.sin(clock * 30) * 0.3); });
+  if (playing && body.fly) spin.rotation.z = THREE.MathUtils.damp(spin.rotation.z % (Math.PI * 2), body.vy * 0.05 - (caped ? 0.9 : 0), 9, dt);
+  else if (playing && !body.ground) { flip = Math.min(1, flip + dt * tempo(body, course) / 0.55); spin.rotation.z = (body.up ? 1 : -1) * Math.PI * 2 * flip * flip * (3 - 2 * flip); }
+  else spin.rotation.z = lost ? THREE.MathUtils.damp(spin.rotation.z, 1.35, 9, dt) : playing ? Math.sin(clock * 20) * 0.05 : 0;
+  if (inside) spin.rotation.z = 0;             // no somersaults while looking through his eyes
+  head.visible = !inside;
+  squash = THREE.MathUtils.damp(squash, 0, 11, dt);
+  gramps.scale.set(1 - squash * 0.5, 1 + squash, 1 - squash * 0.5);
+
+  for (const s of staves) if (s.mesh.visible) {
+    s.v.y -= 25 * dt; s.mesh.position.addScaledVector(s.v, dt); s.mesh.rotation.z += s.turn * dt;
+    if (s.mesh.position.y < 0.1) { s.mesh.position.y = 0.1; s.v.multiplyScalar(0.4).y *= -1; s.turn *= 0.4; }
+  }
+  bits.forEach((b, i) => {
+    b.life -= dt; b.vy -= 14 * dt; b.x += b.vx * dt; b.y = Math.max(0.05, b.y + b.vy * dt); b.z += b.vz * dt;
+    _dummy.position.set(b.x, b.y, b.z); _dummy.rotation.set(b.x * 3, b.y * 3, 0); _dummy.scale.setScalar(b.life > 0 ? 0.17 * Math.min(1, b.life * 2) : 0);
+    _dummy.updateMatrix(); bitMesh.setMatrixAt(i, _dummy.matrix);
+  });
+  bitMesh.instanceMatrix.needsUpdate = true;
+
+  // The world, bouncing a little on the beat
+  const cx = body.x + 5.5;
+  for (const s of swingers) s.node.rotation[s.axis] = s.rest + Math.sin(clock * s.rate + s.phase) * s.size;
+  course.nodes.forEach((node, i) => {
+    const it = course.items[i];
+    node.visible = !node.userData.gone && Math.abs(it.x - cx) < (inside ? 62 : 30) + it.w / 2;
+    if (it.sky) node.visible &&= caped;
+    // Whatever the iron barrel meets hops smartly out of the way
+    node.position.z = it.bashed ? THREE.MathUtils.damp(node.position.z, -3.4, 9, dt) : 0;
+    if (it.rush && !ended) node.position.x = it.x + it.rush * (it.x - body.x);
+    if (!it.up && 'kKtW'.includes(it.type)) node.position.y = (it.base ?? 0) + Math.abs(Math.sin((body.x / course.unit / 2 + (playing ? 0 : clock * 2)) * Math.PI)) * 0.1;
+    if (it.node) { it.node.rotation.y = Math.sin(clock * 3) * 0.6; it.node.position.y = 3.3 + Math.sin(clock * 5) * 0.08; }
+  });
+  markers.visible = body.power === 'glasses' && !ended;
+  const world = worlds[level], middle = cx + (inside ? 20 : 0);
+  for (const p of world.userData.props) p.position.x += Math.round((middle - p.position.x) / SPAN) * SPAN;
+  world.userData.across.forEach((c, i) => { c.visible = eyes > 0.15; c.position.x = world.userData.props[i].position.x; });
+  for (const w of world.userData.turners ?? []) w.rotation.z += dt * w.userData.turn;
+  world.userData.ground.position.x = slab.position.x = cx;
+  dashes.position.x = Math.floor(cx / 4) * 4;
+
+  const high = ended ? 0 : body.up ? 2.2 : caped ? Math.max(2.4, body.y * 0.75) : body.fly ? 2.4 : Math.max(0, body.y) * 0.35;
+  landedOn = THREE.MathUtils.damp(landedOn, high * 0.6, 4, dt);
+  zoom = THREE.MathUtils.damp(zoom, playing ? 1 + stage(body.x, course) * 0.03 : 1, 2, dt);   // see further ahead when faster
+  camera.position.set(cx, view.y + landedOn, view.z * zoom);
+  _aim.set(cx, 2.9 + landedOn, 0);
+  if (eyes > 0.001) {                          // slide from the side view to behind his glasses and look down the road
+    const e = eyes * eyes * (3 - 2 * eyes), eyeY = at + 0.75 + head.position.y * 0.75 + (body.ground ? Math.sin(step * 2) * 0.03 : 0);
+    camera.position.lerp(_eye.set(body.x + 0.1, eyeY, 0), e);
+    _aim.lerp(_eye.set(body.x + 12, eyeY - 1.9, 0), e);
+  }
+  const fov = 50 + eyes * 25;
+  if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  camera.lookAt(_aim);
+  const lit = cx + (inside ? 9 : 0); sun.position.set(lit - 5, 15, 9); sun.target.position.set(lit, 0, 0);
+  $('bar').style.width = `${Math.min(100, body.x / course.finish * 100)}%`;
+}
+
+// =============================================================================
+// THE FRAME, PART TWO: screens, rounds and the loop. Keep it.
+// =============================================================================
+$('best').textContent = best === null ? '—' : formatScore(best);
+
+function show(next) {
+  state = next;
+  for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+}
+
+function startRound() {
+  reset();
+  _stepPressed.clear();               // the key that started the round is not its first move
+  _stepClicks.clear();
+  show('playing');
+  sound(440, 0.12, 'square', 880);
+}
+
+function endRound(won, { title, detail } = {}) {
+  if (state !== 'playing') return;
+  // A first round that scored nothing sets no best worth cheering.
+  const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : score > (best ?? 0);
+  if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best); }
+  $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
+  $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
+  $('over-best').textContent = isBest ? 'New best!' : '';
+  show(won ? 'won' : 'over');
+}
+
+for (const line of document.querySelectorAll('.leave')) line.hidden = history.length <= 1;
+
+// The loop: keys → fixed-step simulation → draw → render. Game rules never run in draw.
+const STEP = 1 / 120, _clock = new THREE.Clock();
+let _accumulator = 0;
+
+function frame() {
+  const dt = Math.min(_clock.getDelta(), 0.1);       // a hidden window must not leap ahead
+
+  if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
+  if (state === 'help') {
+    if (_pressed.size) show(_helpFrom);
+  } else if (wasPressed('help') && state !== 'playing') {
+    _helpFrom = state;
+    show('help');
+  } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
+    history.back();                                      // back to Game Vibes, which opened the game
+  } else if (state === 'title' || state === 'over' || state === 'won') {
+    const kept = typeof screenInput === 'function' && [..._pressed].some(key => screenInput(key));
+    if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
+  } else if (state === 'paused') {
+    if (wasPressed('pause')) show('playing');
+    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+  } else if (wasPressed('pause')) {
+    show('paused');
+  } else {
+    _accumulator += dt;
+    for (let steps = 0; _accumulator >= STEP && steps < 12 && state === 'playing'; steps++) {
+      _inStep = true;
+      update(STEP);
+      _inStep = false;
+      _stepPressed.clear();
+      _stepClicks.clear();
+      _accumulator -= STEP;
+    }
+  }
+  if (state !== 'playing') { _accumulator = 0; _stepPressed.clear(); _stepClicks.clear(); }
+  _pressed.clear();
+  _clicks.clear();
+
+  if (typeof draw === 'function') draw(dt, _accumulator / STEP);
+  $('score').textContent = formatScore(score);
+  shake = Math.max(0, shake - dt);
+  const shakeX = (Math.random() - 0.5) * shake, shakeY = (Math.random() - 0.5) * shake;
+  camera.position.x += shakeX;
+  camera.position.y += shakeY;
+  renderer.render(scene, camera);
+  camera.position.x -= shakeX;
+  camera.position.y -= shakeY;
+}
+
+build();
+if (typeof resized === 'function') resized();
+reset();
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>The Floor Is Lava</title>
+<meta name="description" content="Three 80-year-old grandpas hop over lava to reach the cookies">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 16px 20px auto 20px; display: flex; justify-content: space-between; font-size: 20px; pointer-events: none; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
+  .screen.show { display: grid; }
+  .screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 88%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); }
+  .screen button, .screen [data-click] { pointer-events: auto; }
+  .screen h1 { margin: 0 0 16px; font-size: 64px; letter-spacing: 4px; color: var(--accent); }
+  .screen p { margin: 8px 0; font-size: 18px; }
+  .key { color: var(--accent); }
+  .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
+  #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 18px; text-align: left; }
+
+  /* soft cartoon look, same in every theme */
+  :root { --cream: #fff6e3; --ink: #4a3550; --hot: #ee6a3c; --sun: #ffd257; }
+  html, body { background: #ffd9a8; color: var(--ink); font-family: "Baloo 2", "Nunito", "Quicksand", "Varela Round", system-ui, sans-serif; font-weight: 700; }
+  #hud { inset: 18px 24px auto 24px; font-size: 22px; align-items: flex-start; opacity: 0; transition: opacity .3s; }
+  .playing #hud { opacity: 1; }
+  #hud .chip { background: var(--cream); border-radius: 999px; padding: 6px 20px; box-shadow: 0 4px 0 #0002; }
+  #score { font-size: 34px; } #hud .dim { color: #a08793; }
+  #lives { display: flex; gap: 8px; } .life { background: var(--cream); padding: 6px 14px; border-radius: 999px; font-size: 15px; opacity: .75; box-shadow: 0 4px 0 #0002; transition: .2s; }
+  .life.me { opacity: 1; transform: scale(1.12); color: #fff; } .life.me.W { background: #dd9a22; } .life.me.Q { background: #5b9a5b; } .life.me.S { background: #5876b8; } .life.nap { opacity: .45; text-decoration: line-through; }
+  #mid { display: grid; justify-items: center; gap: 10px; } #tip { font-size: 15px; background: #4a3550cc; color: #fff; border-radius: 999px; padding: 3px 14px; }
+  .screen { background: #4a355033; } .screen > div { background: var(--cream); border: 0; border-radius: 34px; box-shadow: 0 10px 0 #0002; max-width: 640px; }
+  .screen h1 { color: var(--hot); letter-spacing: 0; font-size: 52px; line-height: 1; } .screen .dim { color: #a08793; }
+  .key { color: var(--cream); background: var(--ink); border-radius: 10px; padding: 2px 10px; } #over-best { background: none; color: var(--hot); font-size: 24px; } td.key { text-align: center; }
+  #title { background: none; align-content: space-between; } #title > div { background: none; box-shadow: none; max-width: none; padding: 20px 10px; } #title > .foot { background: var(--cream); box-shadow: 0 8px 0 #0002; margin-bottom: 26px; padding: 16px 34px; }
+  #title h1 { font-size: clamp(36px, 8vw, 124px); font-weight: 900; color: #fff; text-shadow: 0 5px 0 var(--hot), 0 10px 0 #a63a2a, 0 16px 20px #0004; transform: rotate(-2deg); white-space: nowrap; margin-top: 6px; } #title h1 b { color: var(--sun); }
+  #bubble { position: fixed; transform: translate(-50%, -100%) scale(0); transform-origin: 50% 110%; transition: transform .16s cubic-bezier(.3, 1.6, .5, 1); background: #fff; padding: 9px 20px; border-radius: 24px; font-size: 21px; pointer-events: none; white-space: nowrap; box-shadow: 0 4px 0 #0002; }
+  #bubble.show { transform: translate(-50%, -100%) scale(1); } #bubble::after { content: ''; position: absolute; left: 50%; bottom: -11px; margin-left: -9px; border: 9px solid transparent; border-bottom-width: 3px; border-top-color: #fff; }
+  #banner { position: fixed; left: 0; right: 0; top: 23%; text-align: center; font-size: clamp(34px, 5.5vw, 66px); font-weight: 900; color: #fff; text-shadow: 0 4px 0 var(--hot), 0 8px 14px #0005; opacity: 0; pointer-events: none; } #banner small { display: block; font-size: 24px; text-shadow: 0 2px 0 var(--ink); } #banner.go { animation: ban 2.6s; }
+  @keyframes ban { 0% { opacity: 0; transform: scale(.6); } 10%, 78% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: translateY(-30px); } }
+  .pop { position: fixed; transform: translate(-50%, -50%); font-size: 32px; font-weight: 900; color: var(--sun); text-shadow: 0 3px 0 var(--ink); pointer-events: none; animation: pop .9s forwards; } @keyframes pop { 0% { scale: .4; } 20% { scale: 1.2; } 100% { translate: 0 -80px; opacity: 0; } }
+  body:not([data-in]) .screen { display: none; } body:not([data-in])::after { content: "LOADING..."; position: fixed; inset: 0; display: grid; place-items: center; font: 900 40px system-ui, sans-serif; color: #fff; background: #5b2a9a; }
+</style>
+<!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
+     three.min.js beside the games, since a page opened from a file can load a
+     script next to it but not a module. -->
+<script src="../../three.min.js"></script>
+</head>
+<body>
+<div id="hud"><span class="chip"><span id="score">0</span></span><div id="mid"><div id="lives"></div><span id="tip"></span></div><span class="chip dim">BEST <span id="best">—</span></span></div>
+<div id="bubble"></div><div id="banner"></div>
+
+<div id="title" class="screen show"><div>
+  <h1>THE FLOOR IS <b>LAVA</b></h1>
+</div><div class="foot">
+  <p>Three grandpas. One plate of cookies. Do not touch the floor.</p>
+  <p>Hold <span class="key">Space</span> to wind up, let go to hop · <span class="key">Space</span> to start</p>
+  <p class="dim">? for all controls</p>
+</div></div>
+
+<div id="paused" class="screen"><div>
+  <h1>PAUSED</h1>
+  <p>Press <span class="key">Esc</span> to resume</p>
+  <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
+</div></div>
+
+<div id="over" class="screen"><div>
+  <h1 id="over-title">GAME OVER</h1>
+  <p id="over-detail"></p>
+  <p id="over-best" class="key"></p>
+  <p>Press <span class="key">Space</span> to play again</p>
+</div></div>
+
+<div id="help" class="screen"><div>
+  <h1>CONTROLS</h1>
+  <table>
+    <tr><td class="key">Space / mouse</td><td>Hold to wind up, let go to hop</td></tr>
+    <tr><td class="key">Arrows / WASD</td><td>Nudge yourself in the air</td></tr>
+    <tr><td class="key">↑ ↓ on the ground</td><td>Swap grandpas</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause, resume, back to all games</td></tr>
+    <tr><td class="key">M</td><td>Sound on or off</td></tr>
+    <tr><td class="key">?</td><td>This help</td></tr>
+  </table>
+  <p class="dim">Press any key to close</p>
+</div></div>
+
+<script>window.CONTROLS = {"stick": ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"], "stickText": "Slide your thumb to nudge yourself in the air", "padStick": "Nudge in the air, up or down swaps grandpas", "tap": "Space", "buttons": [{"t": "HOP", "k": "Space", "p": "A", "d": "Hold to wind up, let go to hop", "c": "#ff8a1fd0"}, {"t": "SWAP", "k": "ArrowDown", "p": "Y", "d": "Swap grandpas", "c": "#2f8fe0d0"}]}</script>
+<script src="../../controls.js"></script>
+<script type="module">
+
+// =============================================================================
+// SETTINGS — change these.
+// NAME namespaces saved data. PALETTE is the desktop's theme, which Game Vibes hands the game
+// as it opens; the colours written here only stand in without one, so leave them and take
+// every colour in the game from PALETTE.
+// =============================================================================
+const NAME = 'floor-is-lava';
+const PALETTE = themed({
+  mode: 'dark',
+  background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
+  red: '#f7768e', green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#ad8ee6', cyan: '#449dab', orange: '#eb927b',
+});
+const BEST_IS = 'higher';                 // 'lower' for times and move counts: then only a won round can set it
+const formatScore = value => Math.floor(value).toLocaleString();
+const KEY_REPEAT = false;                 // true: a held move key repeats, for cursors on boards and cards
+
+// =============================================================================
+// THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
+// the lights and the fog. The game may use: renderer, scene, camera, sun, fitCamera, saved,
+// FIXED_SEED, random, isHeld, wasPressed, pointer, wasClicked, pick, pickPlane, sound, noise,
+// score, best, state, shake, $. Names starting with _ are the frame's alone.
+// =============================================================================
+
+// omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
+// `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
+function launchParam(name) {
+  return new URLSearchParams(location.hash.slice(1)).get(name);
+}
+
+function themed(fallback) {
+  let current = {};
+  try { current = JSON.parse(launchParam('palette') ?? '{}'); } catch {}
+  const palette = { ...fallback };
+  for (const key of Object.keys(fallback)) {
+    const value = current[key];
+    if (key === 'mode' ? value === 'light' || value === 'dark' : /^#[0-9a-f]{6}$/i.test(value ?? '')) palette[key] = value;
+  }
+  return palette;
+}
+
+for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
+
+// Saved data. Storage can fail or hold junk; the game must still run.
+const saved = {
+  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
+  remove(key) { try { localStorage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {} },
+};
+
+// Seeded randomness, so #seed=1 plays the same round on every run.
+const FIXED_SEED = launchParam('seed') !== null;
+let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
+function random() {
+  _seed = (_seed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), _seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// Without WebGL nothing can draw, so say so in the window rather than show a title screen that never starts.
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
+  document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
+  document.querySelector('.screen .dim').textContent = error.message;
+  addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'Escape' || event.key.toLowerCase() === 'q') history.back();
+  });
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.background);
+scene.fog = new THREE.Fog(PALETTE.background, 30, 70);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+
+// Lit this way, a MeshStandardMaterial shows close to its PALETTE colour in dark and light themes alike.
+const _light = PALETTE.mode === 'light';
+scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, _light ? 0.7 : 0.9));
+const sun = new THREE.DirectionalLight('#ffffff', _light ? 1.2 : 1.5);
+sun.position.set(6, 15, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 50 });
+scene.add(sun);
+
+// Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
+// off until all four corners of the area are inside the window with a margin. Call it from resized().
+function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9 } = {}) {
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3(target[0] + x * width / 2, target[1], target[2] + z * depth / 2));
+  const place = distance => {
+    camera.position.set(target[0], target[1] + distance * Math.sin(tilt), target[2] + distance * Math.cos(tilt));
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+  };
+  const fits = () => corners.every(corner => {
+    if (corner.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return false;   // behind the camera
+    const p = corner.clone().project(camera);
+    return Math.abs(p.x) <= margin && Math.abs(p.y) <= margin;
+  });
+  let near = 0.5, far = 1000;
+  for (let i = 0; i < 40; i++) {
+    const distance = (near + far) / 2;
+    place(distance);
+    if (fits()) far = distance; else near = distance;
+  }
+  place(far);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (typeof resized === 'function') resized();
+});
+
+// Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
+// frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
+const ACTIONS = {
+  left: ['ArrowLeft', 'a'], right: ['ArrowRight', 'd'], up: ['ArrowUp', 'w'], down: ['ArrowDown', 's'],
+  action: ['Space', 'Enter'], pause: ['Escape', 'p'], leave: ['q'], mute: ['m'], help: ['/', '?'],
+};
+const keyBinding = event => {
+  const key = event.key.toLowerCase();
+  return /^[a-z/?]$/.test(key) ? key : event.code;
+};
+const _held = new Map(), _pressed = new Set(), _stepPressed = new Set();
+let _inStep = false;
+const isHeld = action => [..._held.values()].some(key => ACTIONS[action].includes(key));
+const wasPressed = action => ACTIONS[action].some(key => (_inStep ? _stepPressed : _pressed).has(key));
+addEventListener('keydown', event => {
+  const key = (event.repeat && _held.get(event.code)) || keyBinding(event);
+  if (Object.values(ACTIONS).flat().includes(key)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(key));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(key); _stepPressed.add(key); }
+  _held.set(event.code, key);
+  _unlockSound();
+});
+addEventListener('keyup', event => _held.delete(event.code));
+addEventListener('blur', () => _held.clear());
+
+// The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
+// like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
+const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
+const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
+renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
+document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
+function pick(objects) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.intersectObjects(objects, true)[0] ?? null;
+}
+function pickPlane(y = 0) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+}
+
+// Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
+let _audio = null, _muted = saved.get('muted', false);
+function _unlockSound() {
+  try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
+}
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, osc = _audio.createOscillator(), gain = _audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + seconds);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  osc.connect(gain).connect(_audio.destination);
+  osc.start(t);
+  osc.stop(t + seconds);
+}
+// Noise for knocks, thuds, explosions and mechanical clicks: lower `tone` sounds duller.
+function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, buffer = _audio.createBuffer(1, Math.ceil(_audio.sampleRate * seconds), _audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = _audio.createBufferSource(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  source.buffer = buffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = tone;
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  source.connect(filter).connect(gain).connect(_audio.destination);
+  source.start(t);
+}
+
+const $ = id => document.getElementById(id);
+let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
+let _helpFrom = 'title';
+
+// =============================================================================
+// THE GAME: hop three grandpas across the furniture. The lava is very hot.
+// =============================================================================
+// The user asked for one soft cartoon look, so the world keeps its own paint box in every theme.
+const C = {
+  cream: '#fff3dc', ink: '#4a3550', skinW: '#f5c19d', skinQ: '#fbd3b8', skinS: '#eebd95', white: '#fffaf0',
+  mustard: '#f2b84b', green: '#7fb77e', navy: '#5876b8', teal: '#6fb9b8', coral: '#f08a72', pink: '#f4a6b5', lilac: '#b9a3dc',
+  wood: '#c98d5f', woodDark: '#a06b48', sky: '#aee0f2', leaf: '#76b56b', red: '#e2574c', cookie: '#d99a55', choc: '#6b4032', grey: '#b9bccb',
+};
+const ROOMS = [
+  { name: 'THE LIVING ROOM', wall: '#f9d9b0', trim: '#e9b98a', kinds: ['sofa', 'stool', 'cushion', 'books', 'armchair'] },
+  { name: 'THE KITCHEN', wall: '#cfe8d8', trim: '#9cc9b1', kinds: ['barstool', 'pot', 'cake', 'cushion', 'crate'] },
+  { name: 'THE BATHROOM', wall: '#bfe0ee', trim: '#8fc1d9', kinds: ['tub', 'towels', 'duck', 'stool', 'cushion'] },
+  { name: 'THE BEDROOM', wall: '#dccdf0', trim: '#b9a3dc', kinds: ['bed', 'cushion', 'books', 'drum', 'stool'] },
+  { name: 'THE GARDEN', wall: '#bfe9f5', trim: '#8fcf87', kinds: ['stump', 'flowerpot', 'crate', 'barstool', 'cushion'] },
+];
+const HOPS = 8, LAVA = 0, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), { damp, clamp, lerp } = THREE.MathUtils;
+const WHO = [
+  { id: 'W', name: 'BIG CHEESE', reach: 7.0, meter: 1.05, tol: .42, tip: 'Big belly: easier landings',
+    hop: ['HUP!', 'For the cookies!', 'I meant to do that.', 'Still got it!', 'Presidential!'], perfect: ['NAILED IT!', 'Like a gazelle!', 'What a brave inch!'], fall: 'HOT! HOT! HOT! Nap time!', wake: 'I was just resting my eyes!' },
+  { id: 'Q', name: 'LITTLE PICKLE', reach: 7.4, meter: .78, tol: .24, tip: 'Super calm: slower jump meter',
+    hop: ['Hup.', 'Quiet as a spy.', 'Nobody saw that.', 'Knees: fine.', 'Easy.'], perfect: ['Perfect. Obviously.', 'Spy skills.', 'Smooth.'], fall: 'Well. That is warm.', wake: "I wasn't asleep." },
+  { id: 'S', name: 'SIR WAFFLES', reach: 6.8, meter: 1.05, tol: .24, tip: 'Rocket slippers: one rescue per room',
+    hop: ['My hip!', 'Oh no oh no!', 'Tell my wife!', 'Too high!', 'This is illegal!'], perfect: ['I DID IT?!', 'Did you SEE that?', 'Under arrest: gravity!'], fall: 'MY SLIPPERS ARE MELTING!', wake: 'Freeze! Police! ...Oh, morning.' },
+];
+const _mats = {}, _geo = {};
+let ramp;
+const mat = (color, extra) => _mats[color + JSON.stringify(extra ?? '')] ??= new THREE.MeshToonMaterial({ color, gradientMap: ramp, ...extra });
+function geo(key, make) { return _geo[key] ??= make(); }
+const ball = () => geo('ball', () => new THREE.SphereGeometry(1, 28, 20));
+const caps = (r, l) => geo(`caps${r},${l}`, () => new THREE.CapsuleGeometry(r, l, 6, 16));
+const cyl = (a, b, h) => geo(`cyl${a},${b},${h}`, () => new THREE.CylinderGeometry(a, b, h, 36));
+const tor = (r, t, arc = 6.2832) => geo(`tor${r},${t},${arc}`, () => new THREE.TorusGeometry(r, t, 10, 32, arc));
+// A box with soft, puffy edges: everything in a cozy cartoon house is a bit round.
+const soft = (w, h, d, r = .15) => geo(`soft${w},${h},${d},${r}`, () => {
+  r = Math.min(r, w / 2.01, h / 2.01, d / 2.01); const a = w / 2 - r, b = h / 2 - r, s = new THREE.Shape(), q = r;
+  s.moveTo(-a - 0, -b - 0); s.lineTo(a, -b); s.lineTo(a, b); s.lineTo(-a, b); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(.001, d - 2 * r), bevelEnabled: true, bevelThickness: r, bevelSize: q, bevelSegments: 5, steps: 1 });
+  g.translate(0, 0, -(d - 2 * r) / 2); g.computeVertexNormals(); return g;
+});
+function put(parent, geometry, color, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx, extra) {
+  const m = new THREE.Mesh(geometry, typeof color === 'string' ? mat(color, extra) : color); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+}
+
+// ---- the grandpas ----
+function makeMan(id) {
+  const g = new THREE.Group(), k = { W: { h: .98, w: 1.18, skin: C.skinW, top: C.mustard, legs: '#8a6f5a', shoe: C.red }, Q: { h: 1.36, w: .86, skin: C.skinQ, top: C.green, legs: '#6d7c94', shoe: C.navy }, S: { h: .92, w: .82, skin: C.skinS, top: C.navy, legs: '#a48f7d', shoe: C.coral } }[id];
+  const body = new THREE.Group(), head = new THREE.Group(), legs = []; g.add(body); const L = .30 * k.h;
+  for (const s of [-1, 1]) { const leg = new THREE.Group(); leg.position.set(s * .17 * k.w, L + .1, 0); put(leg, caps(.10, .2), k.legs, 0, -L * .5, 0, 1, k.h, 1); put(leg, ball(), k.shoe, 0, -L, .07, .15, .10, .23); put(leg, ball(), C.white, 0, -L + .055, .0, .11, .06, .12); g.add(leg); legs.push(leg); }
+  put(body, geo('torso' + id, () => { const p = id === 'W' ? [[0, 0], [.34, .02], [.50, .18], [.52, .38], [.42, .62], [.27, .82], [.12, .92], [0, .94]] : [[0, 0], [.30, .02], [.38, .16], [.38, .40], [.35, .64], [.26, .84], [.12, .93], [0, .94]]; return new THREE.LatheGeometry(new THREE.SplineCurve(p.map(q => new THREE.Vector2(...q))).getPoints(24), 36); }), k.top, 0, 0, 0, k.w > 1 ? 1.05 : .9, k.h * .95, .92);
+  put(body, ball(), C.white, 0, .60 * k.h, id === 'W' ? .29 : .22, .15, .27 * k.h, .13); // shirt
+  for (let i = 0; i < 3; i++) put(body, ball(), C.cream, .17, (.18 + i * .17) * k.h, (id === 'W' ? .47 : .345) - i * i * .018, .035);
+  put(body, soft(.17, .13, .05, .02), id === 'S' ? '#4a67a6' : id === 'W' ? '#dca23a' : '#6da56c', -.21 * k.w, .25 * k.h, id === 'W' ? .43 : .31);
+  body.position.y = L + .02; const arms = [];
+  for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * .33 * k.w, .73 * k.h, 0); put(a, caps(.095, .32 * k.h), k.top, 0, -.20 * k.h, 0); put(a, ball(), k.skin, 0, -.44 * k.h, .01, .115, .125, .11); put(a, ball(), k.skin, -s * .07, -.42 * k.h, .07, .045, .06, .045); a.rotation.z = s * .28; body.add(a); arms.push(a); }
+  head.position.y = .94 * k.h + .27; body.add(head);
+  const hw = id === 'W' ? .42 : id === 'Q' ? .34 : .34, hh = id === 'W' ? .39 : id === 'Q' ? .44 : .36; put(head, ball(), k.skin, 0, 0, 0, hw, hh, .36);
+  const ears = id === 'S' ? .11 : .10; for (const s of [-1, 1]) put(head, ball(), k.skin, s * hw, -.02, 0, ears * .6, ears, ears * .8);
+  const eyes = [], lids = []; for (const s of [-1, 1]) { const e = new THREE.Group(); e.position.set(s * .135, .055, .305); put(e, ball(), C.white, 0, 0, 0, .088, .112, .05); e.pupil = put(e, ball(), C.ink, .012, 0, .036, .046, .062, .03); put(e, ball(), '#ffffff', .03, .03, .062, .015); head.add(e); eyes.push(e); lids.push(put(head, ball(), k.skin, s * .135, .14, .315, .098, id === 'Q' ? .062 : .035, .058)); }
+  put(head, ball(), id === 'Q' ? '#f3b99c' : '#eda184', 0, -.045, .375, id === 'S' ? .055 : .085, id === 'S' ? .08 : .075, id === 'S' ? .11 : .085);
+  for (const s of [-1, 1]) put(head, ball(), '#f49a8a', s * .24, -.09, .255, .065, .042, .03);
+  const mouth = put(head, ball(), '#8c3a44', 0, -.19, .295, .085, .025, .05), smile = put(head, tor(.095, .017, Math.PI), '#8c3a44', 0, id === 'W' ? -.17 : -.15, id === 'W' ? .37 : .325), silver = '#f2ede6', hair = { W: silver, Q: '#b3a08f', S: '#fbf7ef' }[id];
+  smile.rotation.z = Math.PI; smile.castShadow = false; if (id === 'W') { smile.position.set(0, -.20, .345); } const brows = []; for (const s of [-1, 1]) { const b = put(head, caps(.026, .11), hair, s * .14, .215, .33); b.rotation.z = Math.PI / 2 + s * .18; brows.push(b); }
+  if (id === 'W') { for (const s of [-1, 1]) { put(head, ball(), hair, s * .37, .03, -.10, .12, .19, .21); const m = put(head, ball(), hair, s * .10, -.135, .365, .135, .062, .07); m.rotation.z = -s * .32; } put(head, ball(), hair, 0, -.02, -.24, .33, .22, .16); }
+  if (id === 'Q') { put(head, ball(), hair, 0, .20, -.05, .355, .28, .345); const f = put(head, ball(), hair, .09, .34, .18, .24, .11, .16); f.rotation.z = -.2; for (const s of [-1, 1]) put(head, ball(), hair, s * .31, .06, .02, .06, .15, .12); put(head, ball(), C.white, .355, -.03, .05, .035); }
+  if (id === 'S') { for (let i = 0; i < 9; i++) { const a = -1.5 + i * .375, t = put(head, geo('tuft', () => new THREE.ConeGeometry(.10, .30, 10)), hair, Math.sin(a) * .31, .19 + Math.cos(a) * .15, -.08, 1); t.rotation.z = -a * 1.1; t.rotation.x = -.35; } put(head, ball(), hair, 0, .08, -.16, .33, .28, .24); for (const s of [-1, 1]) put(head, tor(.135, .020), C.ink, s * .14, .05, .345); put(head, caps(.014, .04), C.ink, 0, .06, .36).rotation.z = 1.57; put(body, geo('badge', () => new THREE.CylinderGeometry(.075, .075, .03, 7)), '#ffd257', .20, .66 * k.h, .275).rotation.x = 1.45; put(body, ball(), C.red, 0, .86 * k.h, .235, .10, .05, .05); }
+  return Object.assign(g, { body, head, legs, arms, eyes, lids, brows, mouth, smile, bodyY: body.position.y, squash: 0, blink: 0, talk: 0, L });
+}
+function makeGnome() { const g = new THREE.Group(); put(g, ball(), '#5b8fd0', 0, .12, 0, .22, .14, .2); put(g, ball(), '#8fce4a', 0, .36, 0, .24, .28, .22); put(g, ball(), C.skinQ, 0, .66, 0, .17, .16, .16); put(g, ball(), C.white, 0, .50, .10, .17, .22, .12); put(g, geo('hat', () => new THREE.ConeGeometry(.2, .52, 24)), C.red, 0, 1.0, -.01); for (const s of [-1, 1]) put(g, ball(), C.ink, s * .06, .69, .15, .022, .03, .02); put(g, ball(), '#eda184', 0, .63, .17, .04); return g; }
+function makeCookie(s = 1) { const g = new THREE.Group(); const c = put(g, cyl(.27, .29, .11), C.cookie); for (let i = 0; i < 6; i++) put(g, ball(), C.choc, Math.cos(i * 2.4) * .06 * Math.sqrt(i * 2.5), .055, Math.sin(i * 2.4) * .06 * Math.sqrt(i * 2.5), .045, .03, .045); g.scale.setScalar(s); return g; }
+
+// ---- furniture: each returns the size you can stand on ----
+const KINDS = {
+  sofa(g) { put(g, soft(3.0, .7, 1.9, .25), C.teal, 0, -.35, .1); for (const x of [-.72, .72]) put(g, soft(1.36, .34, 1.6, .16), '#83c9c6', x, -.10, .15); put(g, soft(3.0, 1.1, .5, .24), C.teal, 0, .25, -.95); for (const s of [-1, 1]) put(g, soft(.42, .8, 1.9, .2), '#5fa9a9', s * 1.6, -.02, .1); return [1.4, .85]; },
+  armchair(g) { put(g, soft(1.9, .7, 1.7, .25), C.coral, 0, -.35, 0); put(g, soft(1.5, .3, 1.4, .14), '#f7a48e', 0, -.10, .1); put(g, soft(1.8, 1.4, .45, .22), C.coral, 0, .45, -.85); for (const s of [-1, 1]) put(g, soft(.36, .75, 1.6, .17), '#e17a63', s * .95, .0, .02); return [.85, .75]; },
+  stool(g) { put(g, soft(1.7, .42, 1.5, .2), C.lilac, 0, -.21, 0); for (const x of [-.6, .6]) for (const z of [-.5, .5]) put(g, cyl(.09, .07, .8), C.wood, x, -.75, z); for (const x of [-.4, .4]) for (const z of [-.3, .3]) put(g, ball(), '#9c84c6', x, .0, z, .06, .03, .06); return [.82, .72]; },
+  cushion(g, r) { const c = [C.pink, C.mustard, C.teal, C.coral][Math.floor(r * 4)]; put(g, soft(1.75, .46, 1.65, .23), c, 0, -.23, 0); for (const x of [-.85, .85]) for (const z of [-.8, .8]) put(g, ball(), C.cream, x, -.23, z, .10); put(g, ball(), C.cream, 0, .0, 0, .08, .03, .08); g.userData.soft = 1; return [.82, .78]; },
+  books(g) { let y = 0; [[1.7, C.navy], [1.55, C.coral], [1.75, C.leaf], [1.6, C.mustard]].forEach(([w, c], i) => { const b = put(g, soft(w, .26, 1.35, .05), c, 0, y - .13, 0); put(g, soft(w - .06, .17, 1.3, .03), C.cream, .05, y - .13, .05); b.rotation.y = (i % 2 ? 1 : -1) * .07; y -= .27; }); return [.80, .66]; },
+  barstool(g) { put(g, cyl(.82, .78, .24), C.red, 0, -.12, 0); put(g, cyl(.84, .84, .08), C.cream, 0, -.2, 0); put(g, cyl(.13, .13, 1.4), C.grey, 0, -.9, 0); put(g, tor(.5, .05), C.grey, 0, -.8, 0).rotation.x = 1.57; return [.78, .78, 1]; },
+  pot(g) { put(g, cyl(1.0, .95, .75), C.navy, 0, -.50, 0); put(g, cyl(1.06, 1.06, .1), '#7090cf', 0, -.10, 0); put(g, ball(), '#7090cf', 0, -.08, 0, 1.0, .10, 1.0); for (const s of [-1, 1]) put(g, tor(.2, .06), '#3f5a95', s * 1.05, -.35, 0); return [.92, .92, 1]; },
+  cake(g) { put(g, cyl(1.05, 1.05, .45), '#f8c8d2', 0, -.62, 0); put(g, cyl(.95, .95, .40), C.cream, 0, -.20, 0); for (let i = 0; i < 12; i++) { const a = i * .5236; put(g, ball(), C.red, Math.cos(a) * .86, .02, Math.sin(a) * .86, .09); put(g, ball(), C.cream, Math.cos(a) * 1.0, -.40, Math.sin(a) * 1.0, .12); } return [.88, .88, 1]; },
+  crate(g) { put(g, soft(1.65, 1.0, 1.5, .08), C.wood, 0, -.5, 0); for (const y of [-.2, -.5, -.8]) put(g, soft(1.72, .2, 1.57, .05), '#dba577', 0, y, 0); return [.82, .74]; },
+  tub(g) { put(g, soft(2.7, .9, 1.7, .42), C.white, 0, -.52, 0); put(g, soft(2.8, .18, 1.8, .09), '#f2e7da', 0, -.12, 0); for (let i = 0; i < 16; i++) put(g, ball(), '#ffffff', -1.1 + (i % 8) * .32, -.08, i < 8 ? -.3 : .32, .24, .09, .28); put(g, cyl(.05, .05, .5), '#e6bd58', 1.25, .2, -.5); return [1.25, .75]; },
+  towels(g) { let y = 0; [C.coral, C.cream, C.teal, C.pink].forEach(c => { put(g, soft(1.65, .27, 1.4, .13), c, 0, y - .135, 0); y -= .27; }); return [.80, .68]; },
+  duck(g) { put(g, ball(), '#ffd257', 0, -.42, 0, 1.0, .46, .85); put(g, ball(), '#ffd257', .85, .22, -.55, .38); put(g, ball(), '#f08a3c', 1.2, .16, -.55, .2, .08, .15); put(g, ball(), C.ink, .98, .34, -.22, .05); put(g, cyl(.7, .8, .1), '#ffdf7d', -.1, -.05, 0); g.userData.bob = 1; return [.82, .72, 1]; },
+  bed(g) { put(g, soft(3.1, .5, 2.0, .15), C.wood, 0, -.55, 0); put(g, soft(3.0, .42, 1.9, .2), C.white, 0, -.21, 0); put(g, soft(2.0, .46, 2.0, .2), C.lilac, .5, -.20, 0); put(g, soft(.75, .28, 1.4, .13), C.cream, -1.05, .05, 0); put(g, soft(.25, 1.6, 2.1, .12), C.woodDark, -1.6, -.1, 0); return [1.4, .85]; },
+  drum(g) { put(g, cyl(.92, .92, .8), C.red, 0, -.45, 0); for (const y of [-.05, -.85]) put(g, cyl(.98, .98, .12), '#ffd257', 0, y, 0); put(g, cyl(.88, .88, .04), C.cream, 0, -.01, 0); g.userData.soft = 1.6; return [.88, .88, 1]; },
+  stump(g) { put(g, cyl(.95, 1.1, 1.0), C.woodDark, 0, -.52, 0); put(g, cyl(.93, .93, .06), '#e6b88a', 0, -.02, 0); for (const r of [.3, .58]) put(g, tor(r, .025), C.wood, 0, .01, 0).rotation.x = 1.57; return [.88, .88, 1]; },
+  flowerpot(g) { put(g, cyl(.98, .72, .95), '#d9805c', 0, -.62, 0); put(g, cyl(1.08, 1.08, .24), '#e6946f', 0, -.14, 0); put(g, cyl(.95, .95, .06), '#8a5a44', 0, -.01, 0); for (let i = 0; i < 5; i++) { const a = i * 1.256 + .4; put(g, ball(), C.leaf, Math.cos(a) * .92, .05, Math.sin(a) * .92, .16, .08, .16); put(g, ball(), [C.pink, C.mustard, C.white][i % 3], Math.cos(a) * .94, .14, Math.sin(a) * .94, .10); } return [.82, .82, 1]; },
+  recliner(g) { put(g, soft(1.9, .6, 1.7, .22), '#a06fc0', 0, -.32, 0); put(g, soft(1.55, .28, 1.4, .13), '#bb8ad8', 0, -.08, .05); put(g, soft(1.7, 1.5, .4, .2), '#a06fc0', 0, .5, -.8); put(g, cyl(.16, .16, .1), C.red, .95, .02, .4); for (const s of [-1, 1]) put(g, cyl(.2, .3, .5), C.grey, s * .5, -.8, 0); return [.88, .75]; },
+  rug(g) { put(g, cyl(2.3, 2.3, .5), C.wood, 0, -.28, 0); put(g, cyl(2.15, 2.15, .08), C.coral, 0, .0, 0); put(g, cyl(1.6, 1.6, .09), C.cream, 0, .004, 0); put(g, cyl(1.05, 1.05, .10), C.teal, 0, .008, 0); return [2.1, 2.1, 1]; },
+};
+
+let plats = [], world, men, now, cur, pos, phase, t, charge, chargeT, jump, armed, marker, meterDots, lava, embers, bits, bitData = [], combo, cookies, perfects, rescues, room, alive, camT, camP, bubble, bubbleT, clock = 0, mouseDown = false, dead = [], kevin, finaleCookies, musicAt = 0, musicI = 0, lastSay = 0;
+
+function build() {
+  const d = new Uint8Array([150, 205, 255, 255]); ramp = new THREE.DataTexture(d, 4, 1, THREE.RedFormat); ramp.minFilter = ramp.magFilter = THREE.LinearFilter; ramp.needsUpdate = true;
+  scene.background = new THREE.Color('#ffd9a8'); scene.fog = new THREE.Fog('#ffd9a8', 30, 62);
+  for (const l of scene.children) if (l.isHemisphereLight) { l.color.set('#fff6e6'); l.groundColor.set('#ff9a5c'); l.intensity = 1.5; }
+  sun.color.set('#fff0d0'); sun.intensity = 1.9; scene.add(sun.target); sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = .03; sun.shadow.radius = 5;
+  lava = new THREE.Mesh(new THREE.PlaneGeometry(90, 34), new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, off: { value: 0 } }, vertexShader: 'varying vec2 p; uniform float off; void main(){ p=position.xy+vec2(off,0.); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `varying vec2 p; uniform float t;
+      vec2 h(vec2 q){ return fract(sin(vec2(dot(q,vec2(127.1,311.7)),dot(q,vec2(269.5,183.3))))*43758.5453); }
+      float cell(vec2 q){ vec2 i=floor(q),f=fract(q); float a=9.,b=9.; for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){ vec2 g=vec2(x,y),o=h(i+g); o=.5+.38*sin(t*.55+6.28*o); float d=length(g+o-f); if(d<a){b=a;a=d;}else if(d<b)b=d; } return b-a; }
+      void main(){ vec2 q=p*.42+vec2(.25*sin(p.y*.5+t*.4),.25*cos(p.x*.4+t*.3)); float e=cell(q); vec3 c=mix(vec3(1.,.86,.36),vec3(1.,.58,.20),smoothstep(.03,.09,e)); c=mix(c,vec3(.96,.40,.17),smoothstep(.22,.27,e)); c=mix(c,vec3(.90,.31,.17),smoothstep(.50,.55,e)); gl_FragColor=vec4(pow(c,vec3(2.2)),1.); #include <colorspace_fragment>
+      }` }));
+  lava.material.fragmentShader = lava.material.fragmentShader.replace('; #include', ';\n#include'); lava.rotation.x = -Math.PI / 2; scene.add(lava);
+  const eg = new THREE.BufferGeometry(), ep = new Float32Array(90 * 3); for (let i = 0; i < 90; i++) ep.set([Math.random() * 40 - 20, Math.random() * 6, Math.random() * 14 - 7], i * 3); eg.setAttribute('position', new THREE.BufferAttribute(ep, 3)); embers = new THREE.Points(eg, new THREE.PointsMaterial({ color: '#fff0a8', size: .10, transparent: true, opacity: .8 })); scene.add(embers);
+  bits = new THREE.InstancedMesh(ball(), new THREE.MeshToonMaterial({ gradientMap: ramp }), 160); bits.frustumCulled = false; for (let i = 0; i < 160; i++) { bitData.push({ life: 0, p: V(), v: V(), s: .1 }); bits.setColorAt(i, new THREE.Color('#fff')); } scene.add(bits);
+  marker = new THREE.Group(); const ring = new THREE.Mesh(tor(.42, .06), new THREE.MeshBasicMaterial({ color: '#ffffff' })); ring.rotation.x = Math.PI / 2; marker.add(ring); marker.ring = ring; const dot = new THREE.Mesh(ball(), new THREE.MeshBasicMaterial({ color: '#ffffff' })); dot.scale.set(.12, .03, .12); marker.add(dot); scene.add(marker);
+  meterDots = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(ball(), new THREE.MeshBasicMaterial({ color: '#ffffff' })); m.scale.setScalar(.075); scene.add(m); return m; });
+  men = WHO.map(w => { const m = makeMan(w.id); scene.add(m); return m; }); kevin = makeGnome(); scene.add(kevin); bubble = $('bubble');
+  renderer.domElement.addEventListener('pointerdown', e => { if (e.button === 0) mouseDown = true; }); addEventListener('pointerup', () => { mouseDown = false; }); addEventListener('blur', () => { mouseDown = false; });
+  camP = V(); camT = V();
+}
+function decorate(i, x0, x1) {   // one room's back wall and the things on it
+  const R = ROOMS[i], w = x1 - x0, g = new THREE.Group(), z = -6.4, garden = i === 4; g.position.x = (x0 + x1) / 2; world.add(g);
+  const flat = (W, H, col, x, y, dz = 0) => { const m = put(g, soft(W, H, .3, .06), col, x, y, z + dz); m.castShadow = false; return m; };
+  if (!garden) {
+    const wall = put(g, geo('wall' + w.toFixed(2), () => new THREE.BoxGeometry(w, 13, .4)), R.wall, 0, 6, z - .3); wall.castShadow = false; for (let k = 0; k < w / 1.6; k++) { const s = put(g, geo('stripe', () => new THREE.BoxGeometry(.7, 13, .02)), R.trim, -w / 2 + .8 + k * 1.6, 6, z - .09, 1, 1, 1, { transparent: true, opacity: .28 }); s.castShadow = false; }
+    flat(w, .9, C.cream, 0, .45, .05); flat(w, .16, R.trim, 0, 1.0, .1); flat(.7, 13, C.wood, w / 2 - .3, 6, .15);
+  } else { for (let k = 0; k < 9; k++) { const b = put(g, ball(), k % 2 ? '#93d08a' : '#7fc47b', -w / 2 + k * w / 8, .2, z - 5 - (k % 3), 5, 3.2 + (k % 3), 3); b.castShadow = false; } for (let k = 0; k < w / 1.0; k++) { put(g, soft(.8, 2.3, .2, .1), C.cream, -w / 2 + .5 + k, 1.15, z); } flat(w, .25, C.white, 0, 1.6, .1); for (let k = 0; k < 3; k++) { const c = new THREE.Group(); for (const [a, b, s] of [[0, 0, 1.2], [1.2, -.15, .9], [-1.2, -.2, .85]]) { const q = put(c, ball(), '#ffffff', a, b, 0, s, s * .7, .5); q.castShadow = false; } c.position.set(-w / 2 + 5 + k * 10, 7.4 + k % 2, z - 6); g.add(c); } }
+  for (let k = 0, x = -w / 2 + 3.4; x < w / 2 - 2.5; k++, x += 5.6) {
+    const kind = (k + i) % 4;
+    if (garden) { const tr = put(g, cyl(.3, .4, 3), C.woodDark, x, 1.5, z - 1.6); for (const [a, b, s] of [[0, 4, 1.7], [1, 3.4, 1.2], [-1, 3.5, 1.2]]) put(g, ball(), '#6fb56c', x + a, b, z - 1.6, s); if (kind % 2) for (let q = 0; q < 5; q++) put(g, ball(), C.red, x - 1 + q * .5, 3.4 + (q * 7 % 5) * .3, z - .2, .16); continue; }
+    if (kind === 0) { flat(2.9, 2.7, C.cream, x, 4.1, .05); flat(2.5, 2.3, C.sky, x, 4.1, .12); put(g, ball(), '#ffffff', x - .4, 4.4, z + .27, .5, .2, .03).castShadow = false; put(g, ball(), C.leaf, x + .5, 3.15, z + .27, .75, .3, .03).castShadow = false; flat(.12, 2.4, C.cream, x, 4.1, .2); flat(2.6, .12, C.cream, x, 4.1, .2); for (const s of [-1, 1]) { const c = put(g, soft(.65, 3.3, .3, .14), [C.coral, C.mustard, C.teal, C.pink][i], x + s * 1.55, 4.0, z + .3); } flat(4.0, .16, C.woodDark, x, 5.7, .3); }
+    if (kind === 1) { const m = flat(1.7, 2.0, C.wood, x, 4.0, .1); flat(1.4, 1.7, C.cream, x, 4.0, .16); const p = men[k % 3 === 0 ? 0 : (k + i) % 3].head.clone(true); p.position.set(x, 3.85, z + .32); p.scale.set(1.25, 1.25, .25); g.add(p); }
+    if (kind === 2) { flat(2.6, .16, C.wood, x, 3.2, .4).scale.z = 3; put(g, cyl(.24, .18, .4), C.coral, x - .8, 3.5, z + .5); for (let q = 0; q < 5; q++) { const l = put(g, ball(), C.leaf, x - .8 + (q - 2) * .13, 3.95 + (q % 2) * .15, z + .5, .10, .34, .08); l.rotation.z = (2 - q) * .35; } for (let q = 0; q < 4; q++) put(g, soft(.17, .7 + (q % 2) * .15, .4, .03), [C.navy, C.mustard, C.pink, C.teal][q], x + q * .2, 3.65, z + .5); if (k % 2 === 0) { const kv = makeGnome(); kv.position.set(x + 1.05, 3.28, z + .5); kv.scale.setScalar(.8); g.add(kv); } }
+    if (kind === 3) { put(g, cyl(.08, .08, .8), '#e6bd58', x, 3.6, z + .25); put(g, geo('shade', () => new THREE.CylinderGeometry(.35, .62, .7, 28)), '#ffe9a8', x, 4.1, z + .35, 1, 1, 1, { emissive: '#ffcf6b', emissiveIntensity: .5 }); }
+  }
+}
+function layout() {
+  if (world) scene.remove(world); world = new THREE.Group(); scene.add(world); plats = []; let x = 0, z = 0, last = '', start = -9;
+  const add = (kind, x, z, y, room, extra = {}) => { const g = new THREE.Group(), s = KINDS[kind](g, random()); g.position.set(x, y, z); world.add(g); const p = { g, kind, x, z, y, hw: s[0], hd: s[1], round: !!s[2], room, used: 0, sink: 0, age: 0, wob: 0, ...extra }; plats.push(p); return p; };
+  add('sofa', 0, 0, .95, 0);
+  for (let r = 0; r < ROOMS.length; r++) {
+    for (let i = 0; i < HOPS; i++) {
+      const n = r * HOPS + i, last_ = i === HOPS - 1; let kind; do kind = last_ ? 'rug' : ROOMS[r].kinds[Math.floor(random() * 5)]; while (kind === last); if (r > 0 && i === 3) kind = 'recliner'; last = kind;
+      const gap = 3.35 + Math.min(1.1, n * .035) + random() * (.45 + n * .012) + (['sofa', 'bed', 'rug', 'tub'].includes(kind) ? .75 : 0) + (['sofa', 'bed', 'rug', 'tub'].includes(plats.at(-1).kind) ? .45 : 0), nz = clamp(z + (random() * 2 - 1) * 1.9, -2.6, 2.4), dz = nz - z; x += Math.sqrt(gap * gap - dz * dz); z = nz;
+      const slide = r > 0 && !last_ && kind !== 'recliner' && plats.at(-1).kind !== 'recliner' && !plats.at(-1).slide && random() < .12 + r * .07, sinks = !last_ && !slide && kind !== 'recliner' && r > 0 && random() < .25 + r * .1;
+      const p = add(kind, x, z, .75 + (random() - .3) * .5, r, { slide: slide ? .75 + r * .12 : 0, ph: random() * 6, sinks });
+      if (!last_ && kind !== 'recliner' && random() < .42) { const c = makeCookie(1); const s = random() < .5 ? -1 : 1; p.cookie = c; c.position.set(s * p.hw * .42, .45, (random() - .5) * p.hd * .5); p.g.add(c); }
+      if (last_) { const pl = put(p.g, cyl(.55, .4, .08), C.white, 1.1, .12, -1.1); p.plate = pl; for (let q = 0; q < 3; q++) { const c = makeCookie(.8); c.position.set(1.1 + (q - 1) * .2, .2 + (q % 2) * .1, -1.1 + (q % 2) * .15); p.g.add(c); (p.treats ??= []).push(c); } }
+    }
+    decorate(r, start, x + 2.2 + (r === ROOMS.length - 1 ? 14 : 0)); start = x + 2.2;
+  }
+  const f = plats.at(-1); kevin.position.set(f.x + .15, -3, f.z + 1.45); kevin.scale.setScalar(.95);
+}
+function resized() {}
+const top = p => p.y - p.sink - (p.wob > 0 ? Math.sin(p.wob * 14) * .10 * p.wob : 0), px = p => p.x, pz = p => p.z + (p.slide ? Math.sin(clock * p.slide + p.ph) * 1.25 : 0);
+const inside = (p, x, z, tol) => { const a = Math.abs(x - px(p)), b = Math.abs(z - pz(p)); return p.round ? Math.hypot(a / (p.hw + tol), b / (p.hd + tol)) < 1 : a < p.hw + tol && b < p.hd + tol; };
+function say(text, sec = 1.5) { bubble.textContent = text; bubble.classList.add('show'); bubbleT = sec; men[now].talk = Math.min(1, text.length * .05); const base = [150, 105, 230][now]; for (let i = 0; i < Math.min(6, text.length / 4); i++) setTimeout(() => sound(base * (1 + Math.random() * .35), .08, 'triangle', base * (.8 + Math.random() * .4), .09), i * 85); }
+function banner(text, small = '') { const b = $('banner'); b.innerHTML = ''; b.append(text); if (small) { const s = document.createElement('small'); s.textContent = small; b.append(s); } b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); }
+function pops(text) { const e = document.createElement('div'); e.className = 'pop'; e.textContent = text; const v = V(pos.x, pos.y + 2.3, pos.z).project(camera); e.style.left = (v.x * .5 + .5) * innerWidth + 'px'; e.style.top = (-v.y * .5 + .5) * innerHeight + 'px'; document.body.append(e); setTimeout(() => e.remove(), 900); }
+function burst(p, color, n = 14, sp = 3.2, s = .12) { for (const b of bitData) { if (n <= 0) break; if (b.life > 0) continue; n--; b.life = .5 + Math.random() * .5; b.p.copy(p); const a = Math.random() * 6.28; b.v.set(Math.cos(a) * sp * Math.random(), sp * (.5 + Math.random()), Math.sin(a) * sp * Math.random()); b.s = s * (.6 + Math.random() * .8); bits.setColorAt(bitData.indexOf(b), new THREE.Color(Array.isArray(color) ? color[Math.floor(Math.random() * color.length)] : color)); } bits.instanceColor.needsUpdate = true; }
+function lives() { $('lives').innerHTML = WHO.map((w, i) => `<span class="life ${w.id} ${alive[i] ? '' : 'nap'} ${i === now ? 'me' : ''}">${w.name}${alive[i] ? '' : ' zzz'}</span>`).join(''); $('tip').textContent = WHO[now].tip; }
+
+function reset() {
+  score = 0; combo = 0; cookies = 0; perfects = 0; room = 0; alive = [true, true, true]; rescues = 1; now = 0; cur = 0; dead = []; clock = 0; layout(); phase = 'stand'; t = 0; charge = 0; chargeT = 0; armed = false; bubbleT = 0; bubble.classList.remove('show');
+  pos = V(-.75, plats[0].y, .2); for (const b of bitData) b.life = 0; camT.set(1.4, 1.6, 0); camP.copy(camT); lives();
+  if (state === 'over' || state === 'won' || state === 'title') { banner(ROOMS[0].name, 'Hold HOP, then let go!'); if (document.readyState) say('The floor is LAVA!', 1.8); }
+}
+const target = () => plats[Math.min(cur + 1, plats.length - 1)];
+function aim() { const n = target(), dx = px(n) - pos.x, dz = pz(n) - pos.z, l = Math.hypot(dx, dz) || 1; return V(dx / l, 0, dz / l); }
+const reachNow = () => 1.2 + (WHO[now].reach - 1.2) * charge;
+function leap(dist, dir, opts = {}) { const n = target(); jump = { from: pos.clone(), dir, dist, T: opts.T ?? .52 + dist * .045, H: opts.H ?? 1.1 + dist * .22, u: 0, rocket: opts.rocket, drift: V() }; phase = 'air'; t = 0; }
+function switchTo(i) { now = i; lives(); men[i].squash = .5; burst(pos.clone().add(V(0, 1, 0)), C.white, 10, 2); sound(300, .1, 'triangle', 520, .1); }
+
+function land(p, i) {
+  const n = i - cur, dx = Math.hypot(pos.x - px(p), pos.z - pz(p)); men[now].squash = 1; p.wob = 1; burst(V(pos.x, pos.y + .1, pos.z), C.cream, 8, 2, .1);
+  noise(.12, .22, p.g.userData.soft ? 500 : 1100); sound(p.g.userData.soft ? 170 : 130, .14, 'sine', p.g.userData.soft ? 260 : 70, .25); phase = 'stand'; t = 0; armed = false;
+  if (n > 0) {
+    cur = i; score += 10 * n; const good = dx < .42 && !jump.rocket;
+    if (good) { combo++; perfects++; score += 10 * combo; pops(combo > 1 ? `PERFECT x${combo}` : 'PERFECT!'); burst(pos.clone().add(V(0, .4, 0)), ['#ffd257', C.pink, C.white, C.teal], 18, 4, .1); [0, 4, 7].forEach((s, k) => setTimeout(() => sound(440 * 2 ** ((s + Math.min(combo, 8)) / 12), .16, 'triangle', undefined, .12), k * 60)); } else if (!jump.rocket) combo = 0;
+    if (p.cookie && Math.hypot(pos.x - px(p) - p.cookie.position.x, pos.z - pz(p) - p.cookie.position.z) < .85) { p.cookie.visible = false; p.cookie = null; cookies++; score += 25; pops('+25 COOKIE'); burst(pos.clone().add(V(0, 1, 0)), [C.cookie, C.choc], 12, 3, .08); sound(780, .1, 'triangle', 1180, .14); }
+    if (p.kind === 'recliner') { phase = 'rocket'; t = 0; say('THE BUTTON!', 1.2); return; }
+    if (p.kind === 'rug') { roomDone(p); return; }
+    if (random() < (good ? .75 : .4) && clock - lastSay > 2.2) { lastSay = clock; const L = good ? WHO[now].perfect : WHO[now].hop; say(L[Math.floor(random() * L.length)]); }
+  } else combo = 0;
+}
+function roomDone(p) {
+  score += 100; [0, 4, 7, 12].forEach((s, k) => setTimeout(() => sound(392 * 2 ** (s / 12), .28, 'triangle', undefined, .15), k * 110));
+  if (cur === plats.length - 1) { phase = 'finale'; t = 0; say('THE COOKIES!', 1.6); return; }
+  for (const c of p.treats ?? []) c.visible = false; room = p.room + 1; rescues = 1; const i = alive.indexOf(false); if (i >= 0) { alive[i] = true; dead = dead.filter(d => d.i !== i); const w = i; setTimeout(() => { if (state === 'playing') say(WHO[w].wake, 1.8); }, 500); pops(`${WHO[i].name} WOKE UP!`); } else pops('+100'); lives(); banner(ROOMS[room].name, ['', 'The purple chair has a button', 'Some things sink!', 'Everything wobbles', 'Last room!'][room]);
+}
+function sizzle() {
+  shake = .45; noise(.7, .3, 900); sound(500, .6, 'sawtooth', 160, .08); burst(V(pos.x, .1, pos.z), ['#ffd257', '#ff9440', '#e2574c'], 34, 6, .16); combo = 0;
+  if (now === 2 && rescues > 0) { rescues = 0; const p = plats[cur], d = V(px(p) - pos.x, 0, pz(p) - pos.z), l = d.length() || 1; pos.y = 0; if (p.sink) { p.sink = 0; p.age = 0; } say('ROCKET SLIPPERS!', 1.4); sound(180, .5, 'sawtooth', 900, .08); leap(l, d.divideScalar(l), { T: .95, H: 3.4, rocket: 'save' }); return; }
+  say(WHO[now].fall, 1.6); alive[now] = false; phase = 'burn'; t = 0; lives();
+}
+const wantHold = () => isHeld('action') || mouseDown;
+function update(dt) {
+  clock += dt; t += dt; const p = plats[cur], m = men[now];
+  for (let i = Math.max(0, cur - 2); i < Math.min(plats.length, cur + 6); i++) { const q = plats[i]; q.wob = Math.max(0, q.wob - dt * 1.6); }
+  if (phase === 'stand' || phase === 'charge') {
+    if (p.sinks || p.kind !== 'rug') { p.age += dt; const slow = p.sinks ? 3.2 : 14; if (cur > 0 && p.age > slow) { p.sink += dt * .30; if (p.sink > p.y - .02) { pos.y = 0; phase = 'air'; sizzle(); return; } } }
+    pos.y = top(p); if (p.slide) pos.z += pz(p) - (p.lastZ ?? pz(p)); p.lastZ = pz(p); pos.x = damp(pos.x, px(p) - (cur === 0 ? .75 : 0), 3, dt); pos.z = damp(pos.z, pz(p), 3, dt);
+    if (!armed) { if (!wantHold()) armed = true; }
+    else if (phase === 'stand') { if (wasPressed('down') || wasPressed('up')) { const s = wasPressed('up') ? 2 : 1; for (let k = 1, i = now; k < 3; k++) { i = (i + s) % 3; if (alive[i]) { switchTo(i); break; } } } if (wantHold()) { phase = 'charge'; chargeT = 0; } }
+    else { chargeT += dt * WHO[now].meter * (1 + room * .05); const c = chargeT % 2; charge = c < 1 ? c : 2 - c; m.squash = charge * .8; if (!wantHold()) { sound(260 + charge * 200, .22, 'sine', 620 + charge * 300, .16); leap(reachNow(), aim()); charge = 0; } }
+  } else if (phase === 'air') {
+    const j = jump; j.u += dt / j.T; if (!j.rocket) { j.drift.x += ((isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0)) * 1.7 * dt; j.drift.z += ((isHeld('down') ? 1 : 0) - (isHeld('up') ? 1 : 0)) * 1.7 * dt; }
+    const u = Math.min(1, j.u), end = j.rocket === 'save' ? plats[cur] : j.rocket ? plats[j.to] : target(), y1 = top(end); pos.copy(j.from).addScaledVector(j.dir, j.dist * u).add(j.drift); if (j.rocket === 'chair') { pos.x = lerp(j.from.x, px(end), u); pos.z = lerp(j.from.z, pz(end), u); }
+    pos.y = lerp(j.from.y, y1, u) + j.H * 4 * u * (1 - u);
+    if (u >= 1) { let hit = -1; for (const i of [cur + 1, cur, cur + 2]) if (hit < 0 && plats[i] && inside(plats[i], pos.x, pos.z, WHO[now].tol)) hit = i; if (j.rocket) hit = j.rocket === 'save' ? cur : j.to; if (hit >= 0) { const q = plats[hit]; if (j.rocket === 'save') { pos.x = px(q); pos.z = pz(q); } pos.x = clamp(pos.x, px(q) - q.hw, px(q) + q.hw); pos.z = clamp(pos.z, pz(q) - q.hd, pz(q) + q.hd); q.lastZ = pz(q); pos.y = top(q); land(q, hit); } else { phase = 'drop'; t = 0; } }
+  } else if (phase === 'drop') { pos.addScaledVector(jump.dir, dt * 1.2); pos.y -= dt * (3 + t * 16); if (pos.y < .05) { pos.y = 0; sizzle(); } }
+  else if (phase === 'rocket') { p.sink = t < .9 ? -Math.sin(t * 60) * .02 : 0; if (t > .9) { burst(V(pos.x, .4, pos.z), [C.white, '#ffd257', '#ff9440'], 26, 4, .18); noise(.8, .28, 700); sound(120, .9, 'sawtooth', 700, .08); shake = .3; const to = Math.min(cur + 3, plats.length - 1), q = plats[to]; say('WHEEEEE!', 1.4); leap(1, V(), { T: 1.5, H: 5.2, rocket: 'chair' }); jump.to = to; } }
+  else if (phase === 'burn') {   // up like a firework, then off for a nap
+    pos.y = Math.max(0, 7 * t - 1 * t * t); pos.x -= dt * 2; if (Math.random() < .5) burst(pos.clone(), ['#8a7f90', '#b9b0c0'], 1, 1, .2);
+    if (t > 1.5) { const i = alive.indexOf(true); if (i < 0) { score = Math.floor(score); return endRound(false, { title: 'NAP TIME!', detail: `All three grandpas are asleep. ${cookies} cookie${cookies === 1 ? '' : 's'}, ${perfects} perfect hop${perfects === 1 ? '' : 's'}, reached ${ROOMS[room].name.toLowerCase()}.` }); } const q = plats[cur]; q.sink = 0; q.age = 0; q.sinks = q.sinks && 1; pos.set(px(q), top(q), pz(q)); q.lastZ = pz(q); now = i; phase = 'stand'; armed = false; t = 0; switchTo(i); say(['My turn!', 'I will handle this.', 'Do I HAVE to?'][i], 1.4); }
+  } else if (phase === 'finale') {
+    if (t > 1.6 && t - dt <= 1.6) { for (const c of p.treats) c.visible = false; say('Hey! Who ate the cookies?!', 2.2); sound(200, .4, 'triangle', 120, .15); }
+    if (t > 3.4) kevin.position.y = damp(kevin.position.y, top(p), 7, dt); if (t > 3.4 && t - dt <= 3.4) { noise(.3, .3, 300); sound(95, .5, 'sawtooth', 60, .12); pops('BURP'); }
+    if (t > 4.6 && t - dt <= 4.6) { say('KEVIN!!!', 1.6); burst(pos.clone().add(V(0, 2, 0)), ['#ffd257', C.pink, C.teal, C.white], 60, 7, .12); shake = .2; }
+    if (t > 6.4) endRound(true, { title: 'YOU CROSSED THE LAVA!', detail: `Nobody broke a hip! Kevin the gnome ate the last cookie, but you got ${cookies}. ${perfects} perfect hops!` });
+  }
+}
+
+const M4 = new THREE.Matrix4(), Q0 = new THREE.Quaternion(), S3 = V(), TUNE = [0, null, 4, 7, null, 4, 9, 7, 5, null, 9, 5, 4, null, 2, null], BASS = [0, 7, 5, 7];
+function posing(m, dt, o) {   // everything that makes a grandpa feel alive
+  m.squash = damp(m.squash, o.charging ? charge * .8 : 0, o.charging ? 30 : 9, dt); const sq = m.squash, br = Math.sin(clockD * 2.2 + m.L * 40) * .012; m.scale.set(1 + sq * .20, 1 - sq * .24 + br, 1 + sq * .20); m.scale.multiplyScalar(o.scale ?? 1.12);
+  m.blink -= dt; if (m.blink < -.12) m.blink = 1.6 + Math.random() * 2.6; const shut = o.sleep || m.blink < 0; for (const e of m.eyes) { e.scale.y = damp(e.scale.y, shut ? .08 : o.scared ? 1.25 : 1, 30, dt); e.pupil.position.x = damp(e.pupil.position.x, o.look ?? .012, 10, dt); }
+  m.talk = Math.max(0, m.talk - dt); const open = m.talk > 0 ? .035 + .05 * Math.abs(Math.sin(clockD * 17)) : o.scared ? .085 : .022; m.mouth.scale.y = damp(m.mouth.scale.y, open, 25, dt); m.mouth.scale.x = o.scared ? .07 : .085; const grin = !o.scared && m.talk <= 0; m.smile.visible = grin; m.mouth.visible = !grin;
+  const up = o.air ? 2.5 : o.cheer ? 2.6 + Math.sin(clockD * 14) * .3 : o.charging ? -.5 * charge : .0; m.arms.forEach((a, i) => { const s = i ? 1 : -1; a.rotation.z = damp(a.rotation.z, s * (.28 + (o.air || o.cheer ? up : 0)), 14, dt); a.rotation.x = damp(a.rotation.x, o.charging ? .9 * charge : Math.sin(clockD * 2 + i) * .05, 14, dt); });
+  m.legs.forEach((l, i) => { l.rotation.x = damp(l.rotation.x, o.air ? (i ? -.8 : .7) : 0, 14, dt); }); m.brows.forEach((b, i) => { b.position.y = damp(b.position.y, o.scared || o.cheer ? .275 : .235, 12, dt); b.rotation.z = Math.PI / 2 + (i ? -1 : 1) * .16; }); m.head.rotation.z = Math.sin(clockD * 1.3 + m.L * 9) * .05; m.head.rotation.x = damp(m.head.rotation.x, o.sleep ? .4 : o.charging ? .18 : 0, 8, dt);
+}
+let clockD = 0;
+function draw(dt) {
+  if (state === 'paused') { phase === 'charge' && (phase = 'stand', armed = false, charge = 0); return; }
+  clockD += dt; if (state !== 'playing') clock += 0; const title = state === 'title' || (state === 'help' && _helpFrom === 'title'), m = men[now], n = target();
+  if (title) { men.forEach((q, i) => { const [x, z] = [[-1.05, .15], [.0, -.05], [1.0, .2]][i]; q.visible = true; q.position.set(x, plats[0].y + Math.abs(Math.sin(clockD * 2.4 + i * 1.1)) * .16, z); q.rotation.y = [.3, .05, -.25][i]; posing(q, dt, { cheer: Math.sin(clockD * .8 + i * 2) > .75 }); }); camT.set(.1, 2.35, 0); }
+  else {
+    men.forEach((q, i) => {
+      if (i === now) { q.visible = true; q.position.copy(pos); const air = ['air', 'drop', 'burn'].includes(phase), d = phase === 'air' ? jump.dir : aim(), yaw = phase === 'finale' ? 0 : Math.atan2(d.x || .5, d.z || .5) * .62; q.rotation.y = damp(q.rotation.y, yaw + (phase === 'burn' ? clockD * 9 % 6.28 : 0), 12, dt); q.rotation.z = phase === 'burn' ? Math.sin(clockD * 20) * .3 : phase === 'drop' ? -.5 : phase === 'air' && jump.rocket ? Math.sin(clockD * 16) * .15 : damp(q.rotation.z, phase === 'air' ? -.12 : 0, 10, dt); posing(q, dt, { air, charging: phase === 'charge', scared: phase === 'drop' || phase === 'burn' || (phase === 'air' && jump.rocket) || plats[cur].sink > .15, look: .03, cheer: phase === 'finale' && t > 4.6 }); }
+      else if (alive[i] || phase === 'finale') { // friends wait on the furniture behind
+        const back = phase === 'finale' ? plats[cur] : plats[Math.max(0, cur - 1)], s = (i + 3 - now) % 3 === 1 ? -1 : 1; if (phase === 'finale') { q.visible = true; q.position.set(px(back) + s * 1.25 - .1, top(back), pz(back) + .75); q.rotation.y = -s * .3; } else if (cur === 0) { q.visible = true; q.position.set(pos.x < .3 ? (s < 0 ? .1 : 1.05) : (s < 0 ? -1.1 : -.35), top(plats[0]), -.1); q.rotation.y = .5; } else q.visible = false; q.rotation.z = 0; posing(q, dt, { cheer: phase === 'finale' && t > 4.6 });
+      } else q.visible = false;
+    });
+    camT.set(lerp(pos.x, px(n), phase === 'air' ? .35 : .5), 1.5 + Math.max(0, pos.y - 1) * .28, lerp(pos.z, pz(n), .5) * .6);
+  }
+  const zoom = Math.max(1, 1.45 / camera.aspect) * (title ? .66 : phase === 'finale' ? .72 : phase === 'air' && jump.rocket === 'chair' ? 1.2 : 1); camP.x = damp(camP.x, camT.x, 4, dt); camP.y = damp(camP.y, camT.y, 4, dt); camP.z = damp(camP.z, camT.z, 4, dt); draw.z = damp(draw.z ?? zoom, zoom, 3, dt); camera.fov = 36; camera.updateProjectionMatrix(); camera.position.set(camP.x - .5 * draw.z, camP.y + 3.9 * draw.z, camP.z + 11.6 * draw.z); camera.lookAt(camP.x, camP.y + .25, camP.z);
+  sun.position.set(camP.x - 5, 13, 8); sun.target.position.set(camP.x, 0, 0); lava.position.set(camP.x, 0, 4); lava.material.uniforms.off.value = camP.x; lava.material.uniforms.t.value = clockD; embers.position.x = camP.x;
+  const e = embers.geometry.attributes.position; for (let i = 0; i < e.count; i++) { let y = e.getY(i) + dt * (.4 + i % 5 * .12); if (y > 6) y = 0; e.setY(i, y); e.setX(i, e.getX(i) + Math.sin(clockD + i) * dt * .2); } e.needsUpdate = true;
+  for (const q of plats) { q.g.visible = Math.abs(q.x - camP.x) < 24; if (!q.g.visible) continue; q.g.position.set(q.x, top(q) + (q.g.userData.bob ? Math.sin(clockD * 2) * 0 : 0), pz(q)); const w = plats[cur] === q && q.sinks && q.age > 1.4 ? .025 : 0; q.g.rotation.z = Math.sin(clockD * 26) * w; if (q.cookie) { q.cookie.rotation.y += dt * 2; q.cookie.rotation.x = 1.0; q.cookie.position.y = .5 + Math.sin(clockD * 3 + q.x) * .08; } }
+  bitData.forEach((b, i) => { if (b.life > 0) { b.life -= dt; b.v.y -= 9 * dt; b.p.addScaledVector(b.v, dt); } S3.setScalar(b.life > 0 ? b.s * Math.min(1, b.life * 3) : 0); bits.setMatrixAt(i, M4.compose(b.p, Q0, S3)); }); bits.instanceMatrix.needsUpdate = true;
+  const show_ = state === 'playing' && phase === 'charge'; marker.visible = show_; meterDots.forEach(d => d.visible = show_);
+  if (show_) { const d = aim(), r = reachNow(), x = pos.x + d.x * r, z = pos.z + d.z * r, ok = inside(n, x, z, WHO[now].tol), dead_ = Math.hypot(x - px(n), z - pz(n)) < .42; marker.position.set(x, ok ? top(n) + .07 : .12, z); marker.ring.material.color.set(dead_ ? '#ffe04a' : ok ? '#ffffff' : '#7a2a35'); marker.scale.setScalar(dead_ ? 1.2 : 1); const H = 1.1 + r * .22; meterDots.forEach((o, i) => { const u = (i + 1) / 13; o.position.set(pos.x + d.x * r * u, lerp(pos.y, ok ? top(n) : .1, u) + H * 4 * u * (1 - u) + .3 * (1 - u), pos.z + d.z * r * u); }); }
+  bubbleT -= dt; if (bubbleT <= 0 || title) bubble.classList.remove('show'); else { const v = V(m.position.x, m.position.y + (now === 1 ? 3.0 : 2.45), m.position.z).project(camera); bubble.style.left = clamp((v.x * .5 + .5) * innerWidth, 130, innerWidth - 130) + 'px'; bubble.style.top = Math.max(120, (-v.y * .5 + .5) * innerHeight) + 'px'; }
+  document.body.classList.toggle('playing', state === 'playing');
+  if (state === 'playing' && !_muted) { musicAt -= dt; if (musicAt <= 0) { musicAt = .21; const bar = Math.floor(musicI / 16) % 4, o = [0, 5, 7, 0][bar], k = TUNE[(musicI + (bar % 2) * 4) % 16]; if (k !== null) sound(523 * 2 ** ((k + o - 12 * (k + o > 12)) / 12), .20, 'triangle', undefined, .035); if (musicI % 4 === 0) sound(131 * 2 ** ((o + BASS[musicI / 4 % 4] - 0) / 12), .26, 'sine', undefined, .09); if (musicI % 4 === 2) noise(.03, .025, 7000); musicI++; } }
+}
+
+// =============================================================================
+// THE FRAME, PART TWO: screens, rounds and the loop. Keep it.
+// =============================================================================
+$('best').textContent = best === null ? '—' : formatScore(best);
+
+function show(next) {
+  state = next;
+  for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+}
+
+function startRound() {
+  reset();
+  _stepPressed.clear();               // the key that started the round is not its first move
+  _stepClicks.clear();
+  show('playing');
+  sound(440, 0.12, 'square', 880);
+}
+
+function endRound(won, { title, detail } = {}) {
+  if (state !== 'playing') return;
+  // A first round that scored nothing sets no best worth cheering.
+  const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : score > (best ?? 0);
+  if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best); }
+  $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
+  $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
+  $('over-best').textContent = isBest ? 'New best!' : '';
+  show(won ? 'won' : 'over');
+}
+
+for (const line of document.querySelectorAll('.leave')) line.hidden = history.length <= 1;
+
+// The loop: keys → fixed-step simulation → draw → render. Game rules never run in draw.
+const STEP = 1 / 120, _clock = new THREE.Clock();
+let _accumulator = 0;
+
+function frame() {
+  const dt = Math.min(_clock.getDelta(), 0.1);       // a hidden window must not leap ahead
+
+  if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
+  if (state === 'help') {
+    if (_pressed.size) show(_helpFrom);
+  } else if (wasPressed('help') && state !== 'playing') {
+    _helpFrom = state;
+    show('help');
+  } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
+    history.back();                                      // back to Game Vibes, which opened the game
+  } else if (state === 'title' || state === 'over' || state === 'won') {
+    const kept = typeof screenInput === 'function' && [..._pressed].some(key => screenInput(key));
+    if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
+  } else if (state === 'paused') {
+    if (wasPressed('pause')) show('playing');
+    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+  } else if (wasPressed('pause')) {
+    show('paused');
+  } else {
+    _accumulator += dt;
+    for (let steps = 0; _accumulator >= STEP && steps < 12 && state === 'playing'; steps++) {
+      _inStep = true;
+      update(STEP);
+      _inStep = false;
+      _stepPressed.clear();
+      _stepClicks.clear();
+      _accumulator -= STEP;
+    }
+  }
+  if (state !== 'playing') { _accumulator = 0; _stepPressed.clear(); _stepClicks.clear(); }
+  _pressed.clear();
+  _clicks.clear();
+
+  if (typeof draw === 'function') draw(dt, _accumulator / STEP);
+  $('score').textContent = formatScore(score);
+  shake = Math.max(0, shake - dt);
+  const shakeX = (Math.random() - 0.5) * shake, shakeY = (Math.random() - 0.5) * shake;
+  camera.position.x += shakeX;
+  camera.position.y += shakeY;
+  renderer.render(scene, camera);
+  camera.position.x -= shakeX;
+  camera.position.y -= shakeY;
+}
+
+build();
+if (typeof resized === 'function') resized();
+reset();
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>

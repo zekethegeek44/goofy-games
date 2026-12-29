@@ -1,0 +1,97 @@
+{
+ "n": 5,
+ "games": [
+  {
+   "id": "pigeon-run",
+   "title": "Pigeon Run",
+   "about": "Be a pigeon, steal the sandwich, dodge the trains!"
+  },
+  {
+   "id": "noodle-slam",
+   "title": "Noodle Slam Wrestling",
+   "about": "Slam your best friends, 1 or 2 players, potato referee"
+  },
+  {
+   "id": "floor-is-lava",
+   "title": "The Floor Is Lava",
+   "about": "Three 80-year-old grandpas hop over lava to reach the cookies"
+  },
+  {
+   "id": "barrel-gramps",
+   "title": "Barrel Gramps",
+   "about": "Jump a grandpa stuck in a barrel over kids, gnomes and potholes, on the beat"
+  },
+  {
+   "id": "little-company",
+   "title": "The Little Company",
+   "about": "Spy in a tuxedo: steal back the lunch codes, dodge the flashlights"
+  },
+  {
+   "id": "grandpas-vs-gnomes",
+   "title": "Grandpas vs. Gnomes",
+   "about": "Blast the gnome army before it steals all the cookies"
+  }
+ ],
+ "files": {
+  "controls.js": [
+   "19035cd648faeb084ececa81573756ea9b66a861065880b772a98bcaa78dfe6c",
+   13095
+  ],
+  "games/barrel-gramps/icon.svg": [
+   "bbd66f28c96ebeea51030dff9ce48cd404e40c878c2c44bd403210158a331620",
+   603
+  ],
+  "games/barrel-gramps/index.html": [
+   "726e1f9bca1ae9bc8bf4f83ee60d27739bff8f4ebedc41a7ba31bba608b61753",
+   81683
+  ],
+  "games/floor-is-lava/icon.svg": [
+   "de7d3c4648f946acc656f007d8bc7d052de200fc1de7fdbb221102c5b72149bd",
+   578
+  ],
+  "games/floor-is-lava/index.html": [
+   "dc0011323fa371ee212f1595d9cb91d4ac006d110a9a30fa685afdf3d29392cd",
+   64010
+  ],
+  "games/grandpas-vs-gnomes/icon.svg": [
+   "8db47accae98ded0ecd49cabe5eb51862a577565c580244f2e12f679b10990a8",
+   369
+  ],
+  "games/grandpas-vs-gnomes/index.html": [
+   "ee6fcd15616049a22aaf8e8a083d99d85fc2d059dcae88d60aa5262b59628fca",
+   65760
+  ],
+  "games/little-company/icon.svg": [
+   "097118fc826717eb7754b80e1006355b7dd44f5ef7fed3dd75fa0a1c62f81152",
+   460
+  ],
+  "games/little-company/index.html": [
+   "0d4f9c178de2263a98dc4302fb93d93e9d9993f4ed6390beb99f869d637ed19e",
+   64483
+  ],
+  "games/noodle-slam/icon.svg": [
+   "f80537fb9b8da46c8f6a931905e7806308365b2987ea74cb35a7926c8aa277f6",
+   473
+  ],
+  "games/noodle-slam/index.html": [
+   "53da71a3c15b9ad496f79bf62d3256b52728256082d84c91ccfe141c292a3be7",
+   82809
+  ],
+  "games/pigeon-run/icon.svg": [
+   "311950e9b28e00312c6b1d84be942c22088499d8ddf8f77eeb299271fb4e31d7",
+   504
+  ],
+  "games/pigeon-run/index.html": [
+   "749eb7a096b58c350a95f6b08bfc4fd3738534d258bde7cc20358912442ee846",
+   3447758
+  ],
+  "home.html": [
+   "001148a416f56a8bb74fe143577d64dde8e806a13561216ebd265a1f2ae1c654",
+   6624
+  ],
+  "three.min.js": [
+   "c42075bf2cfe20f15be5659c2fd8993ed631ff0a513ef3bbfad09ad0c7c13f1c",
+   719567
+  ]
+ }
+}
