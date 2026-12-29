@@ -6,11 +6,7 @@
   const hold = (k, src, on) => { if (!holds.has(k)) holds.set(k, new Set()); const h = holds.get(k), was = h.size; on ? h.add(src) : h.delete(src); if (!was && h.size) send('keydown', k); else if (was && !h.size) send('keyup', k); };
   const where = () => ['help', 'paused', 'over', 'title'].find(i => $('#' + i)?.classList.contains('show')) ?? 'playing', mode = m => { if (body.dataset.in !== m) body.dataset.in = m; };
   let swapI = 0, touchedAt = -1e9; const press = b => { if (b.cycle) { swapI = (swapI + 1) % b.cycle.length; tap(b.cycle[swapI]); } else tap(b.k); };
-  // slower tablets: draw fewer dots until it runs smoothly
-  const real = devicePixelRatio; let gl, ratio = Math.min(real, 1.5), n = 0, sum = 0, last = 0;
-  if (APP) { Object.defineProperty(window, 'devicePixelRatio', { get: () => ratio, configurable: true }); Element.prototype.requestPointerLock = () => Promise.resolve();
-    THREE.Scene.prototype.onBeforeRender = function (r) { gl = r; };
-    const watch = t => { requestAnimationFrame(watch); const d = t - last; last = t; if (where() !== 'playing' || d > 400) return; sum += d; if (++n < 45) return; const avg = sum / n; n = sum = 0; if (avg > 23 && ratio > .62 && gl) { ratio = Math.max(.6, ratio * .82); gl.setPixelRatio(ratio); dispatchEvent(new Event('resize')); } }; requestAnimationFrame(watch); }
+  if (APP) Element.prototype.requestPointerLock = () => Promise.resolve();
   // ---- what you see ----
   const css = document.createElement('style'); css.textContent = `
     html, body { touch-action: none; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
